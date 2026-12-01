@@ -1,6 +1,8 @@
 // EMBERIZA's page: it collects the recordings and bacpipe's options, asks the worker to run bacpipe, and draws
 // what bacpipe wrote. Nothing here computes a result.
 import { CONFIG_FIELDS, SETTINGS_GROUPS, HELP } from './options.js';
+import { startTour, tourSeen } from './tour.js';
+import { embeddingField, RunPicture, flyIn, countUp } from './motion.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -55,6 +57,14 @@ worker.onmessage = ({ data }) => {
 worker.onerror = (e) => { setEngine('failed', 'Stopped'); showAlert(`The engine stopped: ${e.message}. Reload the page.`); };
 
 function setEngine(kind, text) { $('engine').className = `pill ${kind}`; $('engine-text').textContent = text; }
+
+// bacpipe's errors that have a known cause, said in plain words with what to do
+function explain(message) {
+  const few = /n_samples=(\d+) should be >= n_clusters=(\d+)/.exec(message);
+  if (few) return `k-means was asked for ${few[2]} clusters but there are only ${few[1]} windows. Without annotations bacpipe asks for 42 clusters. Set Clusters, under Advanced settings and Clustering, to ${few[1]} or fewer, or add recordings.`;
+  if (/y should be a 1d array/.test(message)) return 'bacpipe 1.3.5 cannot compute the silhouette score (its "y should be a 1d array" error). EMBERIZA now leaves that option off, so run again.';
+  return message;
+}
 function showAlert(text) { $('alert').textContent = text; $('alert').hidden = !text; }
 
 // ---------------------------------------------------------------------------------------- log and progress
@@ -68,9 +78,30 @@ function log(level, text) {
   while (list.children.length > 1500) list.firstChild.remove();
 }
 
+// The stage of a run, read from what the engine says it is doing
+const STAGES = [
+  ['model', /^(Downloading|Checking|Starting|Reading) (Perch|BirdNET)/],
+  ['map', /^(Reducing|Laying out)/],
+  ['evaluate', /^Evaluating/],
+];
+const picture = new RunPicture($('run-canvas'));
+
+function setStage(stage, frac) {
+  if (!state.running || !stage) return;
+  const order = ['model', 'embed', 'map', 'evaluate'];
+  for (const li of $('stages').children) {
+    const at = order.indexOf(li.dataset.stage), now = order.indexOf(stage);
+    li.className = at < now ? 'done' : at === now ? 'current' : '';
+  }
+  picture.setStage(stage, frac);
+}
+
 let lastTitle = '';
 function progress(title, done, total, detail) {
   $('progress').hidden = false;
+  const text = title ?? detail ?? '';
+  const stage = STAGES.find(([, pattern]) => pattern.test(text))?.[0];
+  if (stage) setStage(stage, total > 0 ? done / total : null);
   if (title) { lastTitle = title; $('progress-title').textContent = title; $('progress-detail').textContent = ''; }
   if (detail != null) $('progress-detail').textContent = detail;
   const bar = $('progress-bar').parentElement;
@@ -87,6 +118,7 @@ function progress(title, done, total, detail) {
 
 function onFile({ title, index, total, name, windows, seconds }) {
   const rate = seconds > 2 && windows ? ` · ${(windows / seconds).toFixed(1)} windows a second` : '';
+  setStage('embed', index / total);
   progress(`${title}: embedding recording ${index + 1} of ${total}`, index, total, `${name}${rate}`);
 }
 
@@ -96,7 +128,7 @@ function fieldValue(field, source) { return deep(source, field.key); }
 
 function control(field, values, onChange, defaults) {
   const id = `opt-${field.key.replaceAll('.', '-')}`;
-  const value = fieldValue(field, values);
+  const value = 'force' in field ? field.force : fieldValue(field, values);
   const off = Boolean(field.off);
   let input;
   if (field.type === 'bool') {
@@ -139,25 +171,56 @@ function control(field, values, onChange, defaults) {
   label.append(help);
   const changed = !off && !same(value, fieldValue(field, defaults));
   return el('div', { className: `field${off ? ' off' : ''}${changed ? ' changed' : ''}` }, label, input,
-    el('span', { className: 'key', textContent: field.key + (field.off ? ' · no effect in a browser' : '') }));
+    el('span', { className: 'key', textContent: field.key + (!field.off ? '' : 'force' in field ? ' · always off here' : ' · no effect in a browser') }));
 }
 
+// The fields of a group that work in a browser. A heading is kept only when a working field follows it.
+function liveFields(fields) {
+  return fields.filter((f, i) => {
+    if (!f.heading) return !f.off;
+    for (let k = i + 1; k < fields.length && !fields[k].heading; k++) if (!fields[k].off) return true;
+    return false;
+  });
+}
+
+const isChanged = (f) => !f.off && !f.heading && !same(fieldValue(f, state.settings), fieldValue(f, state.defaults.settings));
+
 function renderOptions() {
-  const cfg = $('config-form');
-  cfg.replaceChildren(...CONFIG_FIELDS.map((f) => control(f, state.config, (key, v) => { setDeep(state.config, key, v); saveOptions(); }, state.defaults.config)));
+  const onConfig = (key, v) => { setDeep(state.config, key, v); saveOptions(); };
+  $('config-form').replaceChildren(...CONFIG_FIELDS.filter((f) => !f.advanced).map((f) => control(f, state.config, onConfig, state.defaults.config)));
+  $('advanced-config').replaceChildren(...CONFIG_FIELDS.filter((f) => f.advanced).map((f) => control(f, state.config, onConfig, state.defaults.config)));
+  const settingControl = (f) => (f.heading ? el('p', { className: 'subhead', textContent: f.heading })
+    : control(f, f.key === '__backend' ? { __backend: state.gpu ? 'gpu' : 'cpu' } : state.settings,
+      (key, v) => { if (key === '__backend') { state.gpu = v === 'gpu'; store.set('gpu', state.gpu); } else setDeep(state.settings, key, v); saveOptions(); },
+      f.key === '__backend' ? { __backend: 'cpu' } : state.defaults.settings));
+  // The groups of settings.yaml with the options that work here, then one group with every option that cannot
+  // have an effect in a browser, under the name of its group in bacpipe's file
+  const groups = SETTINGS_GROUPS.map((g) => ({ ...g, fields: liveFields(g.fields) })).filter((g) => g.fields.length);
+  const offFields = SETTINGS_GROUPS.flatMap((g) => {
+    const off = g.fields.filter((f) => f.off);
+    return off.length ? [{ heading: g.title }, ...off] : [];
+  });
+  groups.push({ title: 'Not used here', note: "These options of bacpipe's settings.yaml have no effect here, because a browser cannot use them or because bacpipe 1.3.5 fails with them. The ? says why. They are listed so that every option is shown.", fields: offFields });
   const open = store.get('open-groups', []);
-  $('settings-form').replaceChildren(...SETTINGS_GROUPS.map((group) => {
-    const changed = group.fields.filter((f) => !f.off && !f.heading && !same(fieldValue(f, state.settings), fieldValue(f, state.defaults.settings))).length;
+  $('settings-form').replaceChildren(...groups.map((group) => {
+    const changed = group.fields.filter(isChanged).length;
     const details = el('details', { className: 'group', open: open.includes(group.title) },
       el('summary', {}, group.title, el('span', { className: 'count', textContent: changed ? `${changed} changed` : `${group.fields.filter((f) => !f.heading).length}` })),
-      el('div', { className: 'form' }, group.note ? el('p', { className: 'hint', textContent: group.note }) : null,
-        group.fields.map((f) => (f.heading ? el('p', { className: 'subhead', textContent: f.heading })
-          : control(f, f.key === '__backend' ? { __backend: state.gpu ? 'gpu' : 'cpu' } : state.settings,
-            (key, v) => { if (key === '__backend') { state.gpu = v === 'gpu'; store.set('gpu', state.gpu); } else setDeep(state.settings, key, v); saveOptions(); },
-            f.key === '__backend' ? { __backend: 'cpu' } : state.defaults.settings)))));
+      el('div', { className: 'form' }, group.note ? el('p', { className: 'hint', textContent: group.note }) : null, group.fields.map(settingControl)));
     details.ontoggle = () => store.set('open-groups', [...document.querySelectorAll('details.group[open] > summary')].map((s) => s.firstChild.textContent));
     return details;
   }));
+  const changed = SETTINGS_GROUPS.flatMap((g) => g.fields).filter(isChanged).length + Number(state.gpu)
+    + CONFIG_FIELDS.filter((f) => f.advanced && !same(fieldValue(f, state.config), fieldValue(f, state.defaults.config))).length;
+  $('advanced-count').textContent = changed ? `${changed} changed` : 'optional';
+  $('advanced-count').classList.toggle('changed-count', changed > 0);
+}
+
+// The settings bacpipe gets: the choices, with every option that has a fixed value here set to it
+function effectiveSettings(settings = state.settings) {
+  const out = clone(settings);
+  for (const f of SETTINGS_GROUPS.flatMap((g) => g.fields)) if ('force' in f) setDeep(out, f.key, f.force);
+  return out;
 }
 
 function saveOptions() {
@@ -294,13 +357,20 @@ function renderSaved() {
   }));
 }
 
-async function busy(title, fn) {
+async function busy(title, fn, running = false) {
   state.busy = true;
+  state.running = running;
+  $('stages').hidden = !running;
+  $('progress').classList.toggle('running', running);
+  if (running) { for (const li of $('stages').children) li.className = ''; $('progress').hidden = false; picture.start(); }
   setEngine('busy', 'Working');
   progress(title);
   updateRun();
   try { return await fn(); } finally {
     state.busy = false;
+    state.running = false;
+    picture.stop();
+    $('stages').hidden = true;
     setEngine('ready', 'Ready');
     $('progress').hidden = true;
     document.title = 'EMBERIZA';
@@ -312,7 +382,7 @@ async function openSaved(dataset) {
   const saved = store.get(`run.${dataset}`, {});
   try {
     const out = await busy(`Opening ${dataset}`, () => call('open', { dataset, config: { ...state.config, ...(saved.config ?? {}), models: state.existing[dataset], dataset },
-      settings: { ...state.settings, ...(saved.settings ?? {}) } }));
+      settings: effectiveSettings({ ...state.settings, ...(saved.settings ?? {}) }) }));
     state.dataset = dataset;
     showResults(out.summary);
     store.set('last', dataset);
@@ -329,18 +399,19 @@ async function runPipeline() {
   try {
     const report = await busy('Preparing', async () => {
       await call('recordings', { dataset: state.dataset, files: state.files });
-      return call('run', { config, settings: state.settings, gpu: state.gpu });
-    });
+      return call('run', { config, settings: effectiveSettings(), gpu: state.gpu });
+    }, true);
     store.set(`run.${state.dataset}`, { config: state.config, settings: state.settings });
     store.set('last', state.dataset);
     state.existing = await call('existing');
     renderSaved();
     showResults(report.summary);
     log('info', `Done in ${fmtTime(report.seconds)}: ${report.windows} windows embedded${report.backend ? ` on ${report.backend}` : ''}.`);
+    if (report.evaluationError) showAlert(`The embeddings and maps are ready, but bacpipe's evaluation stopped: ${explain(report.evaluationError)}`);
     if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification('EMBERIZA has finished', { body: state.dataset });
   } catch (e) {
     if (e.message === 'stopped') { showAlert('Stopped. The recordings embedded so far are kept: run again to carry on from there.'); }
-    else { showAlert(`The run stopped: ${e.message}`); log('error', e.detail ?? e.message); }
+    else { showAlert(`The run stopped: ${explain(e.message)}`); log('error', e.detail ?? e.message); }
   } finally {
     $('stop').hidden = true;
     $('run').hidden = false;
@@ -426,6 +497,7 @@ async function drawExplore() {
   layout.height = state.settings.embed_fig_height ? Math.min(900, Math.max(360, state.settings.embed_fig_height - 100)) : undefined;
   await Plotly.react('ex-plot', traces, layout, { ...PLOT_CONFIG, scrollZoom: true });
   const plot = $('ex-plot');
+  if (!three && !state.flown?.has(model)) { state.flown?.add(model); flyIn(plot); }
   plot.removeAllListeners?.('plotly_click');
   plot.removeAllListeners?.('plotly_selected');
   plot.on('plotly_click', (ev) => showSegment(model, ev.points[0].customdata));
@@ -557,7 +629,7 @@ async function drawPredictions() {
 function drawEvaluation() {
   const models = state.summary.models;
   const withClust = models.filter((m) => m.clustering);
-  if (!withClust.length) { Plotly.purge('ev-clust-plot'); $('ev-clust-plot').textContent = ''; $('ev-clust-note').textContent = 'No clustering yet. Tick "clustering" under Pipeline, evaluation tasks, and run.'; }
+  if (!withClust.length) { Plotly.purge('ev-clust-plot'); $('ev-clust-plot').textContent = ''; $('ev-clust-note').textContent = 'No clustering yet. Tick "clustering" under What to make, and run.'; }
   else {
     // bacpipe's keys are "<grouping>-<label>": k-means against each label, and each annotated label against the others.
     // Shown here: k-means against every label. Its score against an annotated label is stored as "<label>-kmeans".
@@ -577,7 +649,7 @@ function drawEvaluation() {
   }
   const kind = $('ev-probe').value;
   const withProbe = models.filter((m) => m.probing?.[kind]);
-  if (!withProbe.length) { Plotly.purge('ev-probe-plot'); $('ev-probe-plot').textContent = ''; $('ev-probe-note').textContent = 'No probing yet. It needs an annotations.csv file in the recordings folder, and "probing" ticked under Pipeline.'; return; }
+  if (!withProbe.length) { Plotly.purge('ev-probe-plot'); $('ev-probe-plot').textContent = ''; $('ev-probe-note').textContent = 'No probing yet. It needs an annotations.csv file in the recordings folder, and "probing" ticked under What to make.'; return; }
   const classes = [...new Set(withProbe.flatMap((m) => Object.keys(m.probing[kind].per_class_accuracy ?? {})))];
   Plotly.react('ev-probe-plot', withProbe.map((m, i) => ({ type: 'bar', name: state.models[m.name]?.title ?? m.name, x: classes,
     y: classes.map((c) => m.probing[kind].per_class_accuracy?.[c]), marker: { color: PALETTE[i] }, customdata: classes.map((c) => m.probing[kind].items_per_class?.[c] ?? 0),
@@ -597,12 +669,14 @@ async function drawFiles() {
 }
 
 const drawers = { explore: drawExplore, compare: drawCompare, predictions: drawPredictions, evaluation: drawEvaluation, files: drawFiles, log: () => {}, about: () => {} };
-let currentTab = 'explore';
+let currentTab = 'explore', returnTab = 'explore';
 function showTab(name) {
   currentTab = name;
+  if (name !== 'about') returnTab = name;
   for (const tab of document.querySelectorAll('.tabs [role="tab"]')) tab.setAttribute('aria-selected', String(tab.dataset.tab === name));
   for (const panel of document.querySelectorAll('.panel')) panel.hidden = panel.id !== `panel-${name}`;
   $('welcome').hidden = Boolean(state.summary) || name === 'about';
+  if (!$('welcome').hidden) restart();
   if (state.summary || name === 'about') Promise.resolve(drawers[name]()).catch((e) => showAlert(`Could not draw this: ${e.message}`));
 }
 function redrawAll() {
@@ -627,7 +701,14 @@ function showResults(summary) {
   const tiles = [[summary.dataset, 'dataset'], [String(Math.max(...summary.models.map((m) => m.files))), 'recordings'],
     [fmtTime(Math.max(...summary.models.map((m) => m.seconds))), 'of sound'], [windows.toLocaleString('en'), 'embeddings'],
     ...summary.models.map((m) => [`${m.embeddings.toLocaleString('en')} × ${m.embedding_size}`, `${state.models[m.name]?.title ?? m.name}, ${m.segment_s} s windows`])];
-  $('stats').replaceChildren(...tiles.map(([v, l]) => el('div', { className: 'stat' }, el('div', { className: 'value', textContent: v }), el('div', { className: 'label', textContent: l }))));
+  $('stats').replaceChildren(...tiles.map(([v, l], i) => {
+    const value = el('div', { className: 'value' });
+    countUp(value, v);
+    const tile = el('div', { className: 'stat' }, value, el('div', { className: 'label', textContent: l }));
+    tile.style.setProperty('--i', i);
+    return tile;
+  }));
+  state.flown = new Set();
   $('failed').hidden = !summary.failed.length;
   if (summary.failed.length) $('failed').replaceChildren(el('strong', { textContent: `${summary.failed.length} recording${summary.failed.length === 1 ? ' was' : 's were'} skipped: ` }),
     summary.failed.slice(0, 20).map((f) => `${f.file} (${f.reason})`).join(' · '));
@@ -638,38 +719,6 @@ function showResults(summary) {
   $('cmp-label').replaceChildren();
   $('tab-compare').hidden = names.length < 2;
   showTab(names.length < 2 && currentTab === 'compare' ? 'explore' : (currentTab === 'about' ? 'explore' : currentTab));
-}
-
-// ---------------------------------------------------------------------------------------- the welcome picture
-
-function constellation() {
-  const canvas = $('constellation'), ctx = canvas.getContext('2d');
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let points = [], frame = 0;
-  const seed = (() => { let s = 42; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); })();
-  const make = () => {
-    const { width, height } = canvas.getBoundingClientRect();
-    canvas.width = width * devicePixelRatio; canvas.height = height * devicePixelRatio;
-    const centres = Array.from({ length: 7 }, () => [0.45 + seed() * 0.55, seed()]);
-    points = Array.from({ length: 420 }, () => { const [cx, cy] = centres[Math.floor(seed() * centres.length)]; const r = Math.sqrt(-2 * Math.log(seed() + 1e-9)) * 0.055, a = seed() * 6.283;
-      return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) * 1.4, phase: seed() * 6.283, c: Math.floor(seed() * 3) }; });
-  };
-  const draw = () => {
-    const w = canvas.width, h = canvas.height, colours = [css('--accent'), css('--cool'), css('--faint')];
-    ctx.clearRect(0, 0, w, h);
-    for (const p of points) {
-      ctx.globalAlpha = 0.25 + 0.3 * (0.5 + 0.5 * Math.sin(p.phase + frame * 0.012)) * (p.x > 0.5 ? 1 : 0.35);
-      ctx.fillStyle = colours[p.c];
-      ctx.beginPath();
-      ctx.arc(p.x * w, p.y * h, (p.c === 0 ? 2.1 : 1.5) * devicePixelRatio, 0, 6.283);
-      ctx.fill();
-    }
-    frame += 1;
-    if (!still && !$('welcome').hidden) requestAnimationFrame(draw);
-  };
-  make(); draw();
-  addEventListener('resize', () => { make(); if (still) draw(); });
-  return () => { if (!still) requestAnimationFrame(draw); else draw(); };
 }
 
 // ---------------------------------------------------------------------------------------- wiring
@@ -687,8 +736,15 @@ function applyTheme(theme) {
 }
 
 document.documentElement.dataset.theme = store.get('theme', 'dark');
-const restart = constellation();
+const restart = embeddingField($('constellation'), () => !$('welcome').hidden);
 $('theme').onclick = () => { applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); restart(); };
+const tour = () => { if (currentTab === 'about') showTab(returnTab); startTour(); };
+$('tour-start').onclick = tour;
+$('tour-again').onclick = tour;
+$('about-back').onclick = () => showTab(returnTab);
+$('advanced').open = store.get('advanced-open', false);
+$('advanced').ontoggle = () => store.set('advanced-open', $('advanced').open);
+if (!tourSeen() && !location.hash.includes('notour')) setTimeout(() => { if (!document.querySelector('.tour')) startTour(); }, 700);
 $('pick-folder').onclick = () => $('folder-input').click();
 $('pick-files').onclick = () => $('files-input').click();
 $('folder-input').onchange = (e) => setFiles(fromInput(e.target));
@@ -706,7 +762,7 @@ $('reset-settings').onclick = async () => {
 };
 $('export-settings').onclick = () => {
   const config = { ...state.config, models: state.chosenModels, audio_dir: state.dataset ?? '' };
-  saveBlob(new Blob([`# EMBERIZA: bacpipe's config.yaml\n${toYaml(config)}\n\n# bacpipe's settings.yaml\n${toYaml(state.settings)}\n`], { type: 'text/yaml' }), 'emberiza_bacpipe_options.yaml');
+  saveBlob(new Blob([`# EMBERIZA: bacpipe's config.yaml\n${toYaml(config)}\n\n# bacpipe's settings.yaml\n${toYaml(effectiveSettings())}\n`], { type: 'text/yaml' }), 'emberiza_bacpipe_options.yaml');
 };
 for (const tab of document.querySelectorAll('[data-tab]')) tab.addEventListener('click', (e) => { e.preventDefault(); showTab(tab.dataset.tab); if (tab.dataset.tab === 'about') $('panel-about').scrollIntoView({ block: 'start' }); });
 for (const button of document.querySelectorAll('[data-help]')) button.onclick = () => showHelp(button.dataset.help === 'clustering' ? 'Clustering scores' : 'Probing', HELP[button.dataset.help]);

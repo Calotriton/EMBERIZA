@@ -1,6 +1,8 @@
 // Every option of bacpipe's config.yaml and settings.yaml, with a plain label and what it does (after the comments
 // in bacpipe's own files). `key` is bacpipe's name. `off` marks an option that cannot have an effect in a browser:
-// it is shown, so that nothing is hidden, and says why. tests/test_options.py checks that no bacpipe option is missing.
+// it is shown, so that nothing is hidden, and says why. `force` is the value an `off` option is always sent with.
+// `advanced` puts a config.yaml option under Advanced settings. tests/test_vendored.py checks that no bacpipe
+// option is missing.
 const NO_SERVER = 'bacpipe uses this for its own dashboard server. This page is the dashboard here.';
 const NO_THREADS = 'bacpipe uses this to load audio on other processor threads. In a browser the audio is read between batches.';
 const FIXED_PATH = 'A folder name inside the results. It is fixed here so that saved results are found again and bacpipe can open the ZIP.';
@@ -11,7 +13,7 @@ export const CONFIG_FIELDS = [
     help: 'How the embeddings are reduced to two or three dimensions for the map. UMAP and t-SNE keep neighbours together and are not linear. PCA is linear and gives the same map every time.' },
   { key: 'evaluation_task', label: 'Evaluation tasks', type: 'multi', options: ['clustering', 'probing'],
     help: 'Clustering groups the embeddings with k-means and scores the groups against every label. Probing trains a small classifier on the embeddings of annotated sounds and tests it. Probing needs an annotations file.' },
-  { key: 'overwrite', label: 'Redo the evaluation', type: 'bool',
+  { key: 'overwrite', label: 'Redo the evaluation', type: 'bool', advanced: true,
     help: 'Compute the labels, ground truth, clustering and probing again when they exist. Embeddings are never computed twice by this: see "Use saved embeddings".' },
 ];
 
@@ -65,7 +67,9 @@ export const SETTINGS_GROUPS = [
     { key: 'save_probe', label: 'Save the trained probe', type: 'bool', help: 'Write linear_probe.pt in PyTorch\'s file format, with the list of classes, so that bacpipe or PyTorch can use it.' },
   ] },
   { title: 'Clustering', fields: [
-    { key: 'evaluate_with_silhouette', label: 'Also the silhouette score', type: 'bool', help: 'A score of how separate the clusters are. Slow on large datasets.' },
+    { key: 'evaluate_with_silhouette', label: 'Also the silhouette score', type: 'bool', force: false,
+      off: 'bacpipe 1.3.5 stops with the error "y should be a 1d array" when this is on: it gives scikit-learn all its clusterings at once, where one list of labels is expected. It stays off until bacpipe fixes this.',
+      help: 'A score of how separate the clusters are. Slow on large datasets.' },
     { heading: 'k-means' },
     { key: 'clust_configs.config_1.bool', label: 'Run it', type: 'bool', help: 'Group the embeddings into k clusters.' },
     { key: 'clust_configs.config_1.params.n_clusters', label: 'Clusters', type: 'text', parse: (v) => (/^\d+$/.test(v.trim()) ? Number(v) : 'None'),

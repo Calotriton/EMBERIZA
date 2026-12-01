@@ -406,7 +406,12 @@ async function run({ config, settings, gpu }) {
   status('Evaluating');
   await new Promise((r) => setTimeout(r));
   const tEval = performance.now();
-  toJs(engine.evaluate());
+  // The embeddings and maps are saved by now. When bacpipe's evaluation stops with an error, they are still shown,
+  // with the error, instead of the whole run counting as failed.
+  try { toJs(engine.evaluate()); } catch (e) {
+    report.evaluationError = lastLine(e);
+    post({ type: 'log', level: 'error', text: String(e?.message ?? e) });
+  }
   timing('evaluation', tEval);
   if (loadedAudio) { py.FS.writeFile(`${audioRoot}/${loadedAudio}`, new Uint8Array(0)); loadedAudio = null; }
   await saveResults();

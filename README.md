@@ -12,14 +12,16 @@ Open **<https://calotriton.github.io/EMBERIZA/>** in Chrome, Edge or Firefox. Th
 
 To run it from your own computer instead, start the local server with `python tools/serve.py` and open <http://127.0.0.1:8000/app/>. The local server reads the model files from `model/` (see Developing).
 
+On the first visit a short tour points at each part of the page and says where it runs. It can be taken again from **About and guide**, which also has a step by step guide.
+
 In the page:
 
 1. **Recordings.** Drop a folder, or choose it. The folder is the dataset and its sub-folders are kept. WAV, FLAC, OGG and MP3 are read. A file `annotations.csv` in the top folder is used as bacpipe uses it.
 2. **Models.** Tick Perch 2.0, BirdNET+ V3.0 or both.
-3. **Pipeline.** These are the options of bacpipe's `config.yaml`: the method for the map (UMAP, t-SNE, PCA, sparse PCA or none) and the evaluation tasks (clustering, probing).
-4. **Settings.** These are the options of bacpipe's `settings.yaml`, in the same groups, with bacpipe's defaults. The **?** next to an option explains it. Options that cannot have an effect in a browser are shown greyed, with the reason. Your choices are remembered, and can be saved as YAML.
+3. **What to make.** The method for the map (UMAP, t-SNE, PCA, sparse PCA or none) and the evaluation tasks (clustering, probing), from bacpipe's `config.yaml`.
+4. **Advanced settings** (optional, closed at first). The other options of `config.yaml` and every option of `settings.yaml`, in the same groups, with bacpipe's defaults. The **?** next to an option explains it. Options that cannot have an effect here are gathered in the last group, greyed, with the reason. Your choices are remembered, and can be saved as YAML.
 
-Then press **Run bacpipe**. A stopped run carries on where it stopped. The results open in tabs:
+Then press **Run bacpipe**. The progress panel shows the stage of the run: getting the model, embedding the sound, drawing the map and evaluating. A stopped run carries on where it stopped. If bacpipe's evaluation stops with an error, the embeddings and maps are still shown, with the error in plain words. The results open in tabs:
 
 - **Explore:** the map of one model's embeddings, coloured by any label bacpipe makes (time of day, date, folder, recording, the model's own classifier, your annotations, the clusters). Click a point to hear that window and see its spectrogram. Select points with the lasso to save them as a table.
 - **Compare models:** the maps of both models side by side. A selection in one map is shown in the other.
@@ -67,7 +69,13 @@ bacpipe's Raven tables write the confidence times the sample rate as "High Freq 
 - **Two models.** bacpipe's other 25 models need PyTorch or TensorFlow.
 - **Memory.** A whole recording is read at once, as in bacpipe. Recordings of some hundreds of megabytes may not fit in a browser tab.
 - **Speed.** On a laptop processor with 4 threads, Perch 2.0 embedded up to about 4.5 windows a second and BirdNET+ V3.0 up to about 4. Three minutes of sound took 33 s with both models at best, and up to 186 s with the laptop on battery.
-- **The graphics card** (WebGPU) can be switched on in Settings. It is experimental and was not validated.
+- **The graphics card** (WebGPU) can be switched on in Advanced settings. It is experimental and was not validated.
+- **No silhouette score.** The option is shown but stays off (see below).
+- **No benchmark of the classifier.** bacpipe's `benchmark()` compares the model's own species predictions with your annotations. bacpipe runs it only when it is called from Python, not as part of a run, so EMBERIZA does not run it either.
+
+## A bacpipe bug in the silhouette score
+
+With clustering on and `evaluate_with_silhouette: True`, bacpipe 1.3.5 stops with "y should be a 1d array, got an array of shape () instead". `clustering_pipeline` passes its whole dictionary of clusterings to scikit-learn's `silhouette_score`, which expects one array of labels. bacpipe 1.3.6 has the same line. EMBERIZA shows the option greyed, with this reason, and always sends it as off.
 
 ## A bacpipe bug on Windows
 
@@ -80,6 +88,7 @@ With recordings in sub-folders, bacpipe 1.3.5 on Windows puts the "default class
 - **A bacpipe reference:** `tools/bacpipe_reference.py <audio folder>`, run with bacpipe's own environment. It also downloads the model files into `model/`.
 - **The real page:** `tests/tools/browser_e2e.py <audio folder> <reference folder>` drives it in Edge and compares the ZIP with the reference.
 - **Updating bacpipe:** `tools/vendor_bacpipe.py <clone of bacpipe> [commit]`, then `tools/make_manifest.py`, then the tests.
+- **The page's code:** `app/app.js` collects the choices and draws the results, `app/options.js` holds every bacpipe option, `app/tour.js` is the first-visit tour and `app/motion.js` draws the moving pictures. Motion stops for visitors who ask for reduced motion.
 - **The logo:** a male reed bunting in pixel art. Its pixels are text maps in `tools/make_logo.py`, which writes `app/icons/logo.svg` and `app/icons/favicon.svg`.
 
 ## Credits

@@ -52,7 +52,7 @@ def run_app():
         shot(page, "1-start")
         print("UMAP loop, JavaScript against Python (largest difference):",
               page.evaluate("new Promise((res) => { const w = new Worker('worker.js', {type: 'module'}); w.onmessage = (e) => { if (e.data.type === 'ready') w.postMessage({id: 1, do: 'kernelSelftest'}); else if (e.data.id === 1) { res(e.data.result ?? e.data.error); w.terminate(); } }; })"))
-        page.evaluate("localStorage.clear()")
+        page.evaluate("localStorage.clear(); localStorage.setItem('emberiza.toured', 'true')")   # no tour over the form
         page.reload()
         page.wait_for_selector("#engine.ready", timeout=600_000)
         for model in ("perch_v2", "birdnet_v3"):
@@ -62,6 +62,7 @@ def run_app():
             box = page.locator("#opt-evaluation_task label", has_text=task).locator("input")
             box.set_checked(task in args.tasks.split(","))
         if args.gpu or args.batch_size:
+            page.click("#advanced > summary")
             page.click("details.group >> text=Embedding generation")
         if args.gpu:
             page.select_option("#opt-__backend", "gpu")
