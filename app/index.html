@@ -20,6 +20,8 @@
   </a>
   <div id="engine" class="pill" role="status"><span class="dot" aria-hidden="true"></span><span id="engine-text">Starting</span></div>
   <nav class="top-actions" aria-label="Page">
+    <button id="start-anew" class="button quiet-button small" type="button" hidden title="Close the results and forget the chosen recordings">Start anew</button>
+    <button id="glossary-link" class="quiet link-button" type="button" data-tab="glossary">Glossary</button>
     <button id="about-link" class="quiet link-button" type="button" data-tab="about">About<span class="wide-only"> and guide</span></button>
     <a class="quiet" href="https://github.com/bioacoustic-ai/bacpipe" target="_blank" rel="noopener">bacpipe</a>
     <button id="theme" class="icon-button" type="button" aria-label="Switch between dark and light" title="Dark or light">
@@ -46,6 +48,7 @@
         <input id="files-input" type="file" multiple accept=".wav,.WAV,.flac,.ogg,.mp3,.MP3,.aif,.csv" hidden>
       </div>
       <dl id="recordings-facts" class="facts" hidden></dl>
+      <div id="annotations-note" class="names-note" hidden></div>
     </section>
 
     <section class="card" id="card-models">
@@ -62,7 +65,6 @@
     <details class="card advanced" id="advanced">
       <summary><span class="chev" aria-hidden="true"></span>Advanced settings <span id="advanced-count" class="count">optional</span></summary>
       <div class="advanced-body">
-        <p class="hint">Not needed for a first run. These are the other options of bacpipe's <span class="mono">config.yaml</span> and <span class="mono">settings.yaml</span>, set to bacpipe's defaults.</p>
         <div id="advanced-config" class="form"></div>
         <div id="settings-form"></div>
         <div class="row spread">
@@ -140,6 +142,7 @@
           <label>Colour by <select id="ex-label"></select></label>
           <label class="check" id="ex-annotated-wrap" hidden><input type="checkbox" id="ex-annotated"> Only annotated</label>
           <label class="check"><input type="checkbox" id="ex-autoplay"> Play on click</label>
+          <button class="help" type="button" data-read="explore" aria-label="How to read the map">?</button>
           <span class="grow"></span>
           <button id="ex-save-selection" type="button" class="button quiet-button" disabled>Save selection</button>
         </div>
@@ -166,6 +169,7 @@
         <div class="toolbar">
           <label>Colour by <select id="cmp-label"></select></label>
           <label class="check" id="cmp-annotated-wrap" hidden><input type="checkbox" id="cmp-annotated"> Only annotated</label>
+          <button class="help" type="button" data-read="compare" aria-label="How to compare models">?</button>
         </div>
         <div id="cmp-grid" class="grid-2"></div>
         <p class="hint">The same windows in each model's map. Select points in one map to find them in the others.</p>
@@ -175,23 +179,38 @@
       <div class="panel" id="panel-predictions" role="tabpanel" aria-labelledby="tab-predictions" hidden>
         <div class="toolbar">
           <label>Model <select id="pr-model"></select></label>
-          <label>Group by <select id="pr-by"><option value="file">recording</option><option value="hour">hour of day</option><option value="day" selected>day</option><option value="week">week</option><option value="month">month</option></select></label>
+          <label>Classifier <select id="pr-source"><option value="builtin">built-in classifier</option><option value="probe">linear probe (your classes)</option></select></label>
+          <label>Show <select id="pr-view"><option value="species">species by time</option><option value="activity">activity of one species</option></select></label>
+          <label class="pr-species-only">Group by <select id="pr-by"><option value="file">recording</option><option value="hour">hour of day</option><option value="day" selected>day</option><option value="week">week</option><option value="month">month</option></select></label>
+          <label class="pr-species-only">Species shown <input id="pr-top" type="number" min="1" max="200" step="1" value="25" class="short"></label>
+          <label class="pr-activity-only" hidden>Species <select id="pr-species"></select></label>
+          <label class="pr-activity-only" hidden>Rows <select id="pr-rows"><option value="day">days</option><option value="week">weeks</option><option value="month">months</option></select></label>
           <label>Confidence score from <input id="pr-threshold" type="number" min="0" max="1" step="0.05" class="short"></label>
-          <label>Species shown <input id="pr-top" type="number" min="1" max="200" step="1" value="25" class="short"></label>
+          <button class="help" type="button" data-read="predictions" aria-label="How to read the predictions">?</button>
         </div>
         <div class="card"><div id="pr-plot" class="plot tall"></div><p id="pr-note" class="hint"></p></div>
       </div>
 
-      <!-- Evaluation: clustering and probing -->
+      <!-- Evaluation: clustering, probing and the benchmark -->
       <div class="panel" id="panel-evaluation" role="tabpanel" aria-labelledby="tab-evaluation" hidden>
         <div class="grid-2">
-          <div class="card"><h3>Clustering <button class="help" type="button" data-help="clustering" aria-label="About the clustering scores">?</button></h3>
-            <div class="toolbar"><label>Score <select id="ev-metric"><option value="AMI">adjusted mutual information</option><option value="ARI">adjusted Rand index</option></select></label>
+          <div class="card"><h3>Clustering <button class="help" type="button" data-read="clustering" aria-label="How to read the clustering scores">?</button></h3>
+            <div class="toolbar"><label>Groups <select id="ev-groups"><option value="kmeans">k-means clusters</option><option value="annotations">your annotations</option></select></label>
+              <label>Score <select id="ev-metric"><option value="AMI">adjusted mutual information</option><option value="ARI">adjusted Rand index</option></select></label>
               <label class="check" id="ev-annotated-wrap" hidden><input type="checkbox" id="ev-annotated"> Only annotated windows</label></div>
             <div id="ev-clust-plot" class="plot"></div><div id="ev-clust-note" class="hint"></div></div>
-          <div class="card"><h3>Probing <button class="help" type="button" data-help="probing" aria-label="About probing">?</button></h3>
+          <div class="card"><h3>Probing <button class="help" type="button" data-read="probing" aria-label="How to read the probing scores">?</button></h3>
             <div class="toolbar"><label>Probe <select id="ev-probe"><option value="linear">linear</option><option value="knn">kNN</option></select></label></div>
             <div id="ev-probe-plot" class="plot"></div><div id="ev-probe-note" class="hint"></div></div>
+        </div>
+        <div class="card bench" id="bench-card">
+          <div class="row spread">
+            <h3>Benchmark of the built-in classifier <button class="help" type="button" data-read="benchmark" aria-label="How to read the benchmark">?</button></h3>
+            <div class="row"><button id="bench-names" type="button" class="link-button" hidden>Species names</button><button id="bench-run" type="button" class="button">Run the benchmark</button></div>
+          </div>
+          <div class="toolbar"><label>Score <select id="bench-metric"><option value="f1-score">F1</option><option value="precision">precision</option><option value="recall">recall</option><option value="ap">average precision</option></select></label></div>
+          <div id="bench-plot" class="plot short"></div>
+          <div id="bench-note" class="hint"></div>
         </div>
       </div>
 
@@ -199,7 +218,7 @@
       <div class="panel" id="panel-files" role="tabpanel" aria-labelledby="tab-files" hidden>
         <div class="card">
           <div class="row spread">
-            <div><h3>bacpipe's result files</h3><p class="hint" id="files-note"></p></div>
+            <div><h3>bacpipe's result files <button class="help" type="button" data-read="files" aria-label="What is in the results">?</button></h3><p class="hint" id="files-note"></p></div>
             <div class="row"><button id="download" type="button" class="button primary">Download ZIP</button><button id="delete-results" type="button" class="button quiet-button">Delete from this browser</button></div>
           </div>
           <div class="table-box"><table id="files-table"><thead><tr><th>File</th><th class="num">Size</th></tr></thead><tbody></tbody></table></div>
@@ -228,15 +247,17 @@
         <li><strong>Wait for the engine.</strong> The label at the top of the page says Starting while this tab downloads Python and bacpipe, about 28 MB on the first visit. It says Ready, with a green dot, when you can run.</li>
         <li><strong>Choose your recordings.</strong> Drop a folder on box 1, or press Choose folder. WAV, FLAC, OGG and MP3 files are read. The folder becomes the dataset, and its sub-folders are kept as a label. To add your own labels, put a file <span class="mono">annotations.csv</span> in the top folder, with the columns <span class="mono">audiofilename</span>, <span class="mono">start</span>, <span class="mono">end</span> and <span class="mono">label:species</span>.</li>
         <li><strong>Pick a model.</strong> Perch 2.0 listens to 5 second windows and BirdNET+ V3.0 to 3 second windows. Each model downloads once, 413 MB or 542 MB, and the browser keeps it. Tick both to compare them.</li>
-        <li><strong>Choose what to make.</strong> The map method decides how the embeddings are drawn on a flat map. UMAP is bacpipe's default. PCA gives the same map every time. Tick clustering to group the embeddings with k-means and score the groups against every label. Tick probing to test how well the embeddings tell your annotated labels apart. Probing needs <span class="mono">annotations.csv</span>.</li>
+        <li><strong>Choose what to make.</strong> The map method decides how the embeddings are drawn on a flat map. UMAP is bacpipe's default. PCA gives the same map every time. Tick clustering to group the embeddings with k-means and score the groups against every label. Tick probing to test how well the embeddings tell your annotated labels apart. Tick benchmark to compare the model's own classifier with your annotations. Probing and the benchmark need <span class="mono">annotations.csv</span>.</li>
         <li><strong>Open the advanced settings only if you need them.</strong> They hold every other option of bacpipe, with bacpipe's defaults. The ? next to an option explains it. Save as YAML writes your choices in bacpipe's own format.</li>
         <li><strong>Press Run bacpipe.</strong> The progress panel shows each stage: getting the model, embedding the sound, drawing the map and evaluating. Keep the tab open. Stop keeps what is done, and the next run carries on from there.</li>
         <li><strong>Explore the map.</strong> Each point is one window of sound. Colour the points by time of day, date, folder, recording, the species the model's own classifier found, your annotations or the clusters. Click a point to hear it and see its spectrogram. Draw a lasso round several points and save them as a table.</li>
         <li><strong>Compare the models.</strong> With two models, their maps are side by side. The points you select in one map are shown in the other.</li>
-        <li><strong>See what the model found.</strong> Predictions shows the species the model's own classifier detected, by recording, hour, day, week or month. Raise the confidence score to keep only the surer detections. A detection is not proof that the species was there.</li>
-        <li><strong>Read the evaluation.</strong> Clustering shows how well the clusters match each label, from 0 for chance to 1 for the same grouping. Probing shows the accuracy for each annotated class.</li>
+        <li><strong>See what the model found.</strong> Predictions shows the species the model's own classifier detected, by recording, hour, day, week or month, or the activity of one species by date and hour of day. With probing done, the trained linear probe can classify every window into your own classes too. Raise the confidence score to keep only the surer detections. A detection is not proof that the species was there.</li>
+        <li><strong>Read the evaluation.</strong> Clustering shows how well the k-means clusters, or your annotations, match each label, from 0 for chance to 1 for the same grouping. Probing shows the accuracy for each annotated class. The benchmark compares the model's own classifier with your annotations. The ? of each part explains how to read it.</li>
+        <li><strong>Check the species names.</strong> The benchmark compares by name, and the two models name species differently: Perch 2.0 by scientific name, BirdNET+ V3.0 by English common name. Step 1 shows how each of your labels matches each model, as soon as annotations.csv is chosen.</li>
         <li><strong>Take the results with you.</strong> Files lists everything bacpipe wrote. Download ZIP gives one file in bacpipe's own folder layout, which bacpipe can open with <span class="mono">already_computed: True</span>. Log shows bacpipe's own messages.</li>
-        <li><strong>Come back later.</strong> Results stay in this browser and are listed on the start page under Saved in this browser. Open a bacpipe results folder loads results that bacpipe made on another computer.</li>
+        <li><strong>Come back later, or start anew.</strong> Results stay in this browser and are listed on the start page under Saved in this browser. Open a bacpipe results folder loads results that bacpipe made on another computer. Start anew, at the top of the page, closes everything to begin a new analysis.</li>
+        <li><strong>Look up a word.</strong> The Glossary explains how embeddings, maps, clustering, probing and the benchmark work, and every term the page uses.</li>
       </ol>
 
       <h3>What runs where</h3>
@@ -258,7 +279,6 @@
         <li>bacpipe's other 25 models. They need PyTorch or TensorFlow.</li>
         <li>Recordings longer than the browser's memory allows. A whole recording is read at once, as bacpipe does.</li>
         <li>The silhouette score. bacpipe 1.3.5 stops with an error when it is switched on.</li>
-        <li>Benchmarking the model's own classifier against your annotations, bacpipe's <span class="mono">benchmark()</span>. bacpipe runs it only from Python, not as part of a run.</li>
       </ul>
       <h3>Credits and licences</h3>
       <ul id="credits">
@@ -271,6 +291,22 @@
       <p class="hint">EMBERIZA is not affiliated with bacpipe's authors, Google or the BirdNET team. It is released under the Apache 2.0 licence. Its code, decisions and the comparison with bacpipe are on <a href="https://github.com/Calotriton/EMBERIZA" target="_blank" rel="noopener">GitHub</a>.</p>
       <p class="hint mono" id="about-versions"></p>
     </section>
+
+    <!-- The glossary: how each part works, and every technical word of the page -->
+    <section class="panel card about glossary" id="panel-glossary" role="tabpanel" aria-labelledby="glossary-link" hidden>
+      <div class="row spread">
+        <h2>Glossary</h2>
+        <div class="row">
+          <input id="glossary-filter" type="search" placeholder="Find a term" aria-label="Find a term">
+          <button id="glossary-back" type="button" class="button quiet-button">Back</button>
+        </div>
+      </div>
+      <p class="hint">How each part of the analysis works, then the words the page uses, A to Z. The ? buttons of the page lead here. Written after the bacpipe paper and bacpipe's code.</p>
+      <h3>How it works</h3>
+      <div id="glossary-guides" class="guides"></div>
+      <h3>Terms, A to Z</h3>
+      <dl id="glossary-terms" class="terms"></dl>
+    </section>
   </main>
 </div>
 
@@ -280,6 +316,16 @@
     <div class="row end"><button value="no" class="button quiet-button" id="ask-no">Keep</button><button value="yes" class="button danger" id="ask-yes">Delete</button></div>
   </form>
 </dialog>
-<dialog id="help-dialog"><form method="dialog"><h3 id="help-title"></h3><p id="help-text"></p><div class="row end"><button class="button">Close</button></div></form></dialog>
+<dialog id="anew-dialog">
+  <form method="dialog">
+    <h3>Start anew</h3>
+    <p>This closes the results on screen and forgets the chosen recordings, so the page opens empty next time. Your settings stay as they are.</p>
+    <label class="check"><input type="checkbox" id="anew-delete"> Also delete every result saved in this browser</label>
+    <p class="hint">The model files stay in the browser, so they do not download again. Files you downloaded are not touched.</p>
+    <div class="row end"><button value="no" class="button quiet-button">Cancel</button><button value="yes" class="button primary" id="anew-yes">Start anew</button></div>
+  </form>
+</dialog>
+<dialog id="help-dialog"><form method="dialog"><h3 id="help-title"></h3><div id="help-text" class="help-text"></div><p id="help-terms" class="help-terms" hidden></p><div class="row end"><button class="button">Close</button></div></form></dialog>
+<dialog id="names-dialog" class="wide"><form method="dialog"><h3>Species names <button class="help" type="button" data-read="names" aria-label="How the names are matched">?</button></h3><p id="names-intro" class="hint"></p><div class="table-box flat"><table id="names-table"><thead></thead><tbody></tbody></table></div><div class="row end"><button class="button">Close</button></div></form></dialog>
 </body>
 </html>

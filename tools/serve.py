@@ -30,6 +30,10 @@ class Handler(SimpleHTTPRequestHandler):
             super().log_message(fmt, *args)
 
 
+class Server(ThreadingHTTPServer):
+    request_queue_size = 128          # the page asks for its 68 Python files at once; Python's default backlog is 5
+
+
 if __name__ == "__main__":
     print(f"EMBERIZA: http://127.0.0.1:{PORT}/app/", flush=True)
-    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+    Server(("127.0.0.1", PORT), Handler).serve_forever()

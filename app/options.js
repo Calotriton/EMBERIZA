@@ -12,7 +12,11 @@ export const CONFIG_FIELDS = [
     options: [{ value: 'umap', label: 'UMAP' }, { value: 't_sne', label: 't-SNE' }, { value: 'pca', label: 'PCA' }, { value: 'sparse_pca', label: 'Sparse PCA' }, { value: 'None', label: 'no map' }],
     help: 'How the embeddings are reduced to two or three dimensions for the map. UMAP and t-SNE keep neighbours together and are not linear. PCA is linear and gives the same map every time.' },
   { key: 'evaluation_task', label: 'Evaluation tasks', type: 'multi', options: ['clustering', 'probing'],
-    help: 'Clustering groups the embeddings with k-means and scores the groups against every label. Probing trains a small classifier on the embeddings of annotated sounds and tests it. Probing needs an annotations file.' },
+    help: 'Clustering groups the embeddings with k-means and scores the groups against every label. Probing trains a small classifier on the embeddings of annotated sounds and tests it. Probing needs an annotations file.',
+    terms: ['how-clustering', 'how-probing'] },
+  { key: '__benchmark', label: 'Benchmark the classifier', type: 'bool', keyText: 'bacpipe.benchmark() · run by EMBERIZA after the evaluation',
+    help: "Compare the model's own classifier with your annotations, window by window: precision, recall and F1 for each species, and the mean average precision. It needs annotations.csv, with species the classifiers know. bacpipe offers it as a Python function, not in config.yaml, so EMBERIZA runs it after bacpipe's evaluation. It can be run again later in the Evaluation tab.",
+    terms: ['how-benchmark', 'species-names'] },
   { key: 'overwrite', label: 'Redo the evaluation', type: 'bool', advanced: true,
     help: 'Compute the labels, ground truth, clustering and probing again when they exist. Embeddings are never computed twice by this: see "Use saved embeddings".' },
 ];
@@ -111,7 +115,29 @@ export const SETTINGS_GROUPS = [
 // config.yaml keys that are not form fields, and where they are in the page
 export const CONFIG_ELSEWHERE = { audio_dir: 'step 1, Recordings', models: 'step 2, Models', dashboard: 'the page is the dashboard', already_computed: 'Saved in this browser, Open' };
 
-export const HELP = {
-  clustering: "These scores compare the k-means clusters of the embeddings with a label, so they need something to compare with. Without annotations, bacpipe uses the labels from file names and folders, such as the time of day. That shows whether the embeddings are organised by that label.\n\nAn adjusted mutual information near 1 means the clusters and the label share most of their information. Near 0 means the embeddings are not organised that way. Treat it as a quick way to explore, not as a result. (After bacpipe's own explanation.)",
-  probing: "Probing needs annotations: a file annotations.csv in the top folder of the recordings, with the columns audiofilename, start, end and label:species. The annotated windows are split into training, validation and test parts. A linear probe and a k nearest neighbours probe are fitted on the embeddings of the training part, and scored per class on the test part. (After bacpipe's own explanation.)",
+// The glossary entries each option's help links to, by option key (the options above can also carry `terms`)
+export const OPTION_TERMS = {
+  dim_reduction_model: ['how-maps', 'umap', 't-sne', 'pca', 'sparse-pca'],
+  global_batch_size: ['batch'],
+  padding: ['padding', 'window'],
+  annotations_filename: ['annotations'],
+  label_column: ['label-column'],
+  only_embed_annotations: ['annotations', 'window'],
+  metadata_label_keys: ['metadata-labels'],
+  run_pretrained_classifier: ['classifier', 'default-classifier'],
+  classifier_threshold: ['threshold', 'confidence-score'],
+  save_raven_tables: ['raven-table'],
+  train_ratio: ['split'],
+  test_ratio: ['split'],
+  'probe_configs.config_1.bool': ['linear-probe'],
+  'probe_configs.config_1.learning_rate': ['learning-rate', 'adam'],
+  'probe_configs.config_1.num_epochs': ['epoch'],
+  'probe_configs.config_2.bool': ['knn-probe'],
+  'probe_configs.config_2.n_neighbors': ['knn-probe'],
+  evaluate_with_silhouette: ['silhouette'],
+  'clust_configs.config_1.bool': ['k-means'],
+  'clust_configs.config_1.params.n_clusters': ['k-means', 'cluster'],
+  'clust_configs.config_2.bool': ['hdbscan'],
+  visualization_dimensions: ['dimensionality-reduction'],
+  __backend: ['onnx', 'webgpu'],
 };

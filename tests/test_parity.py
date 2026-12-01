@@ -22,13 +22,19 @@ sys.path.insert(0, str(ROOT / "tests" / "tools"))
 
 
 @pytest.fixture(scope="module")
-def report(tmp_path_factory):
-    from compare_results import compare
+def engine_run(tmp_path_factory):
     from run_engine import run
     out = tmp_path_factory.mktemp("emberiza") / "bacpipe_results"
     has_annotations = (Path(AUDIO) / "annotations.csv").exists()
     engine = run(AUDIO, out, dim="pca", tasks=["clustering", "probing"] if has_annotations else [], log=lambda *_: None)
     assert engine.failed == []
+    return engine, out
+
+
+@pytest.fixture(scope="module")
+def report(engine_run):
+    from compare_results import compare
+    _, out = engine_run
     return compare(REFERENCE, out / Path(AUDIO).name)
 
 
@@ -52,8 +58,27 @@ def test_predictions_agree_to_the_fifth_decimal(report):
     assert files and all(v.get("max_abs_diff", 1) < 1e-5 and "values_differ" not in v for v in files.values()), files
 
 
+@pytest.mark.parametrize("model", ["perch_v2", "birdnet_v3"])
+def test_benchmark_without_name_matching_is_bacpipes(engine_run, model):
+    """tests/tools/bacpipe_benchmark.py saves bacpipe's own benchmark() report. With EMBERIZA's name matching left out,
+    the report must be the same, number for number, or both must find no annotated species among the classes."""
+    import json
+
+    from emberiza.views import Views
+    saved = ROOT / "tests" / "reference" / "benchmark" / f"{Path(AUDIO).name}_{model}.json"
+    if not saved.exists():
+        pytest.skip("no bacpipe benchmark saved for this dataset: run tests/tools/bacpipe_benchmark.py")
+    theirs = json.loads(saved.read_text())
+    mine = json.loads(Views(engine_run[0]).benchmark(model, match_names=False))
+    if theirs.get("report") is None:
+        assert "error" in mine and "report" not in mine
+    else:
+        assert json.dumps(mine["report"], sort_keys=True) == json.dumps(json.loads(json.dumps(theirs["report"])), sort_keys=True)
+
+
 def test_no_result_file_is_missing_except_the_pictures(report):
     missing = [f for f in report["only_in_reference"] if not f.endswith(".png") and "dim_reduced" not in f]
     assert missing == []
-    assert [f for f in report["only_in_emberiza"] if "dim_reduced" not in f] == []
+    # evaluations/<model>/benchmark/ is EMBERIZA's own (bacpipe's benchmark() writes nothing)
+    assert [f for f in report["only_in_emberiza"] if "dim_reduced" not in f and "/benchmark/" not in f] == []
     assert np.all([f.endswith(".png") or "umap" in f for f in report["only_in_reference"]])

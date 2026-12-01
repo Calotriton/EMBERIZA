@@ -12,23 +12,25 @@ Open **<https://calotriton.github.io/EMBERIZA/>** in Chrome, Edge or Firefox. Th
 
 To run it from your own computer instead, start the local server with `python tools/serve.py` and open <http://127.0.0.1:8000/app/>. The local server reads the model files from `model/` (see Developing).
 
-On the first visit a short tour points at each part of the page and says where it runs. It can be taken again from **About and guide**, which also has a step by step guide.
+On the first visit a short tour points at each part of the page and says where it runs. It can be taken again from **About and guide**, which also has a step by step guide. The **Glossary** explains how embeddings, maps, clustering, probing and the benchmark work, and every term the page uses. Every **?** leads there too. **Start anew** clears the page for a new analysis, and can also delete the saved results.
 
 In the page:
 
-1. **Recordings.** Drop a folder, or choose it. The folder is the dataset and its sub-folders are kept. WAV, FLAC, OGG and MP3 are read. A file `annotations.csv` in the top folder is used as bacpipe uses it.
+1. **Recordings.** Drop a folder, or choose it. The folder is the dataset and its sub-folders are kept. WAV, FLAC, OGG and MP3 are read. A file `annotations.csv` in the top folder is used as bacpipe uses it. As soon as it is chosen, the page shows its labels and how each species name matches the class names of each classifier (see Species names below).
 2. **Models.** Tick Perch 2.0, BirdNET+ V3.0 or both.
-3. **What to make.** The method for the map (UMAP, t-SNE, PCA, sparse PCA or none) and the evaluation tasks (clustering, probing), from bacpipe's `config.yaml`.
+3. **What to make.** The method for the map (UMAP, t-SNE, PCA, sparse PCA or none) and the evaluation tasks (clustering, probing), from bacpipe's `config.yaml`, and the benchmark of the classifier, which bacpipe offers as the Python function `benchmark()`.
 4. **Advanced settings** (optional, closed at first). The other options of `config.yaml` and every option of `settings.yaml`, in the same groups, with bacpipe's defaults. The **?** next to an option explains it. Options that cannot have an effect here are gathered in the last group, greyed, with the reason. Your choices are remembered, and can be saved as YAML.
 
 Then press **Run bacpipe**. The progress panel shows the stage of the run: getting the model, embedding the sound, drawing the map and evaluating. A stopped run carries on where it stopped. If bacpipe's evaluation stops with an error, the embeddings and maps are still shown, with the error in plain words. The results open in tabs:
 
 - **Explore:** the map of one model's embeddings, coloured by any label bacpipe makes (time of day, date, folder, recording, the model's own classifier, your annotations, the clusters). Click a point to hear that window and see its spectrogram. Select points with the lasso to save them as a table.
 - **Compare models:** the maps of both models side by side. A selection in one map is shown in the other.
-- **Predictions:** what the model's own classifier found, by recording, hour, day, week or month.
-- **Evaluation:** the clustering scores against each label, and the accuracy of the probes per class.
+- **Predictions:** what the model's own classifier found, by recording, hour, day, week or month, or the activity of one species by date and hour of day, as in bacpipe's dashboard. After probing, the trained linear probe can classify every window into your annotated classes and be shown the same way.
+- **Evaluation:** the clustering scores of the k-means clusters, or of your annotations, against each label, the accuracy of the probes per class, and the benchmark of each classifier against your annotations (precision, recall, F1, mAP).
 - **Files:** every file bacpipe wrote, and one ZIP of them.
 - **Log:** bacpipe's own log.
+
+Each tab has a **?** that says how to read it, after the bacpipe paper.
 
 The results stay in the browser and open again on the next visit. The ZIP holds bacpipe's own folder layout, `bacpipe_results/<dataset>/`, so bacpipe can open it with `already_computed: True`. A results folder made by bacpipe on another computer opens in EMBERIZA the same way, with "Open a bacpipe results folder".
 
@@ -55,6 +57,7 @@ Measured against bacpipe 1.3.5 on two sets of recordings: three one-minute recor
 | BirdNET's predictions | identical outside the browser, within 0.000006 in it |
 | Perch's predictions | within 0.000006 |
 | kNN probe, and every clustering score without k-means | identical |
+| Benchmark of the classifier (bacpipe's `benchmark()`) | identical report with the name matching switched off. With it, more species are scored (see Species names) |
 | k-means and the linear probe | vary from run to run in bacpipe too, because bacpipe does not seed them |
 | PCA map | the same method, scikit-learn's |
 | UMAP map | the same neighbour graph, other positions (see below) |
@@ -71,7 +74,14 @@ bacpipe's Raven tables write the confidence times the sample rate as "High Freq 
 - **Speed.** On a laptop processor with 4 threads, Perch 2.0 embedded up to about 4.5 windows a second and BirdNET+ V3.0 up to about 4. Three minutes of sound took 33 s with both models at best, and up to 186 s with the laptop on battery.
 - **The graphics card** (WebGPU) can be switched on in Advanced settings. It is experimental and was not validated.
 - **No silhouette score.** The option is shown but stays off (see below).
-- **No benchmark of the classifier.** bacpipe's `benchmark()` compares the model's own species predictions with your annotations. bacpipe runs it only when it is called from Python, not as part of a run, so EMBERIZA does not run it either.
+
+## Species names and the benchmark
+
+The benchmark compares a classifier with your annotations by name, so the names must be the classifier's. Perch 2.0 names its classes by scientific name and BirdNET+ V3.0 by English common name. bacpipe alone matches annotations in common names with BirdNET only, and annotations in scientific names with Perch 2.0 only.
+
+EMBERIZA matches each label to a class of each model first: the exact name, the same name written differently, the same species under another name (scientific, common or eBird code, through the eBird taxonomy and BirdNET's label file shipped with bacpipe), a six or eight letter short code such as Embsch, and last bacpipe's own rule of a unique part of the name. A label that fits two classes is not matched, and the closest names are suggested. `annotations.csv` is never changed. Clustering and probing work with any labels.
+
+The report keeps bacpipe's numbers, and says what bacpipe leaves out: species the model never detected, and labels that are not one of its classes. bacpipe's benchmark also stops when some recordings have no annotation. EMBERIZA places each annotation on its own window instead. The details are in [docs/decisions/0010-benchmark-and-species-names.md](docs/decisions/0010-benchmark-and-species-names.md).
 
 ## A bacpipe bug in the silhouette score
 
@@ -84,11 +94,11 @@ With recordings in sub-folders, bacpipe 1.3.5 on Windows puts the "default class
 ## Developing
 
 - **Environment:** `uv sync` makes `.venv` with the package versions Pyodide provides. No PyTorch is needed.
-- **Tests:** `uv run pytest`. With `EMBERIZA_AUDIO` set to a folder of recordings, `tests/test_parity.py` also compares the engine with a bacpipe reference.
-- **A bacpipe reference:** `tools/bacpipe_reference.py <audio folder>`, run with bacpipe's own environment. It also downloads the model files into `model/`.
-- **The real page:** `tests/tools/browser_e2e.py <audio folder> <reference folder>` drives it in Edge and compares the ZIP with the reference.
+- **Tests:** `uv run pytest`. With `EMBERIZA_AUDIO` set to a folder of recordings, `tests/test_parity.py` also compares the engine with a bacpipe reference, and its benchmark with bacpipe's own.
+- **A bacpipe reference:** `tools/bacpipe_reference.py <audio folder>`, run with bacpipe's own environment. It also downloads the model files into `model/`. `tests/tools/bacpipe_benchmark.py <audio folder>` then saves bacpipe's own benchmark reports.
+- **The real page:** `tests/tools/browser_e2e.py <audio folder> <reference folder>` drives it in Edge and compares the ZIP with the reference. `--benchmark` ticks the benchmark.
 - **Updating bacpipe:** `tools/vendor_bacpipe.py <clone of bacpipe> [commit]`, then `tools/make_manifest.py`, then the tests.
-- **The page's code:** `app/app.js` collects the choices and draws the results, `app/options.js` holds every bacpipe option, `app/tour.js` is the first-visit tour and `app/motion.js` draws the moving pictures. Motion stops for visitors who ask for reduced motion.
+- **The page's code:** `app/app.js` collects the choices and draws the results, `app/options.js` holds every bacpipe option, `app/glossary.js` the glossary and the help on reading results, `app/tour.js` is the first-visit tour and `app/motion.js` draws the moving pictures. Motion stops for visitors who ask for reduced motion. `app/py/emberiza/names.py` matches species names, and `views.py` holds the benchmark and the probe's predictions.
 - **The logo:** a male reed bunting in pixel art. Its pixels are text maps in `tools/make_logo.py`, which writes `app/icons/logo.svg` and `app/icons/favicon.svg`.
 
 ## Credits

@@ -28,6 +28,7 @@ parser.add_argument("--shots")
 parser.add_argument("--headed", action="store_true")
 parser.add_argument("--gpu", action="store_true")
 parser.add_argument("--batch-size", type=int, help="bacpipe's global_batch_size")
+parser.add_argument("--benchmark", action="store_true", help="tick 'Benchmark the classifier' (needs annotations.csv)")
 args = parser.parse_args()
 
 
@@ -61,6 +62,7 @@ def run_app():
         for task in ("clustering", "probing"):
             box = page.locator("#opt-evaluation_task label", has_text=task).locator("input")
             box.set_checked(task in args.tasks.split(","))
+        page.set_checked("#opt-__benchmark", args.benchmark)
         if args.gpu or args.batch_size:
             page.click("#advanced > summary")
             page.click("details.group >> text=Embedding generation")
@@ -71,6 +73,9 @@ def run_app():
             page.locator("#opt-global_batch_size").dispatch_event("change")
         page.set_input_files("#folder-input", args.audio_dir)
         print("recordings:", page.inner_text("#recordings-facts").replace("\n", " | "))
+        if (Path(args.audio_dir) / "annotations.csv").exists():
+            page.wait_for_selector("#annotations-note:not([hidden])", timeout=60_000)
+            print("annotations:", page.inner_text("#annotations-note").replace("\n", " | "))
         shot(page, "2-chosen")
         t1 = time.time()
         page.click("#run")
@@ -79,6 +84,7 @@ def run_app():
             print("LOG TAIL:", page.locator("#log li").all_text_contents()[-12:])
             sys.exit(f"APP ERROR: {page.inner_text('#alert')}")
         print(f"run took {time.time() - t1:.0f} s")
+        page.wait_for_timeout(1000)                              # the tiles count up for 0.7 s (motion.js, countUp)
         print("stats:", page.inner_text("#stats").replace("\n", " "))
         print([t for t in page.locator("#log li").all_text_contents() if "runs on" in t or t.startswith("Done") or t.startswith("Timing")])
         page.wait_for_selector("#ex-plot .plot-container", timeout=120_000)
@@ -95,6 +101,32 @@ def run_app():
                 page.click(f"#tab-{tab}")
                 page.wait_for_timeout(2500)
                 shot(page, f"4-{tab}")
+            if tab == "predictions" and page.is_visible("#tab-predictions"):
+                page.select_option("#pr-view", "activity")
+                page.wait_for_timeout(1500)
+                print("activity:", page.inner_text("#pr-note")[:160])
+                shot(page, "4-predictions-activity")
+                if page.locator('#pr-source option[value="probe"]:not([disabled])').count():
+                    page.select_option("#pr-source", "probe")
+                    page.wait_for_timeout(3000)
+                    print("probe as classifier:", page.inner_text("#pr-note")[:160])
+                    shot(page, "4-predictions-probe")
+                page.select_option("#pr-source", "builtin")
+                page.select_option("#pr-view", "species")
+            if tab == "evaluation" and page.is_visible("#tab-evaluation"):
+                if page.locator('#ev-groups option[value="annotations"]:not([disabled])').count():
+                    page.select_option("#ev-groups", "annotations")
+                    page.wait_for_timeout(1500)
+                    shot(page, "4-evaluation-annotations")
+                    page.select_option("#ev-groups", "kmeans")
+                page.locator("#bench-card").scroll_into_view_if_needed()
+                page.wait_for_timeout(1200)
+                print("benchmark:", page.inner_text("#bench-note").replace("\n", " | ")[:700])
+                shot(page, "4-evaluation-benchmark")
+        page.click("#glossary-link")
+        page.wait_for_timeout(800)
+        shot(page, "4-glossary")
+        page.click("#glossary-back")
         page.click("#theme")                                     # the light theme redraws every plot
         for tab in ("explore", "compare", "evaluation"):
             if page.is_visible(f"#tab-{tab}"):
@@ -105,6 +137,12 @@ def run_app():
         with page.expect_download(timeout=600_000) as download:
             page.click("#download")
         data = Path(download.value.path()).read_bytes()
+        page.click("#start-anew")                                # back to an empty page, keeping the saved results
+        page.click("#anew-yes")
+        page.wait_for_selector("#welcome:not([hidden])", timeout=30_000)
+        print("start anew: results hidden", page.is_hidden("#results"), "| recordings forgotten", page.is_hidden("#recordings-facts"),
+              "| saved:", page.inner_text("#saved-list").replace("\n", " ")[:120])
+        shot(page, "6-start-anew")
         browser.close()
     return zipfile.ZipFile(io.BytesIO(data))
 

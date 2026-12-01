@@ -26,8 +26,8 @@ export const STEPS = [
   { target: ['#results:not([hidden])', '#welcome:not([hidden])', '.main'], title: 'Your results',
     text: 'The results open here, in tabs. Explore shows the map: click a point to hear it and see its spectrogram. You can also compare the models, see which species the model found, read the evaluation and download every file as one ZIP that bacpipe can open.',
     where: 'Kept in this browser until you delete them' },
-  { target: ['#about-link'], title: 'Help is in About',
-    text: 'About has a step by step guide, a table of what runs where, the credits and licences, and a button to take this tour again.' },
+  { target: ['#glossary-link', '#about-link'], title: 'Help: the Glossary and About',
+    text: 'The Glossary explains how embeddings, maps, clustering, probing and the benchmark work, and every term the page uses. The ? buttons lead there too. About has a step by step guide, the credits and licences, and a button to take this tour again. Start anew, next to them, clears the page for a new analysis.' },
 ];
 
 export function tourSeen() {

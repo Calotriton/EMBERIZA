@@ -210,9 +210,15 @@ async function start() {
   py = await loadPyodide();
   await py.loadPackage(PACKAGES);
   status('Loading bacpipe');
-  const manifest = await (await fetch('py/manifest.json')).json();
+  // A failed download is tried twice more: dozens of files are fetched at once, and one may drop on a busy network
+  const fetchRetry = async (url, tries = 3) => {
+    for (let i = 1; ; i++) {
+      try { return await fetch(url); } catch (e) { if (i >= tries) throw e; await new Promise((r) => setTimeout(r, 400 * i)); }
+    }
+  };
+  const manifest = await (await fetchRetry('py/manifest.json')).json();
   await Promise.all(manifest.files.map(async (f) => {
-    const res = await fetch(`py/${f}`);
+    const res = await fetchRetry(`py/${f}`);
     if (!res.ok) throw new Error(`py/${f}: HTTP ${res.status}`);
     const path = `/app/py/${f}`;
     py.FS.mkdirTree(path.slice(0, path.lastIndexOf('/')));
@@ -334,7 +340,7 @@ async function bringAudio(path) {
 
 // ---------------------------------------------------------------------------------------- the run
 
-async function run({ config, settings, gpu }) {
+async function run({ config, settings, gpu, benchmark }) {
   stopping = false;
   const t0 = performance.now();
   const cfg = { ...config, audio_dir: audioRoot ?? `/audio/${config.dataset}` };
@@ -413,11 +419,37 @@ async function run({ config, settings, gpu }) {
     post({ type: 'log', level: 'error', text: String(e?.message ?? e) });
   }
   timing('evaluation', tEval);
+  // bacpipe's benchmark() is a Python function, not a step of bacpipe.play(): it runs here when it was asked for
+  if (benchmark) report.benchmark = await runBenchmark(plan.models, settings);
   if (loadedAudio) { py.FS.writeFile(`${audioRoot}/${loadedAudio}`, new Uint8Array(0)); loadedAudio = null; }
   await saveResults();
   report.seconds = (performance.now() - t0) / 1000;
   report.summary = JSON.parse(views.summary());
   return report;
+}
+
+// The benchmark of each model's classifier against annotations.csv: {model: null, or the reason it could not run}
+async function runBenchmark(modelNames, settings) {
+  const summary = JSON.parse(views.summary());
+  const out = {};
+  if (!summary.annotations) {
+    for (const m of modelNames) out[m] = `there is no ${settings?.annotations_filename ?? 'annotations.csv'} in the recordings folder`;
+    return out;
+  }
+  for (const m of summary.models.filter((x) => modelNames.includes(x.name))) {
+    if (!m.has_predictions) { out[m.name] = 'the built-in classifier did not run'; continue; }
+    status(`Benchmarking ${models[m.name]?.title ?? m.name}`);
+    await new Promise((r) => setTimeout(r));
+    try {
+      const result = JSON.parse(views.benchmark(m.name));
+      out[m.name] = result.error ?? null;
+    } catch (e) {
+      out[m.name] = lastLine(e);
+      post({ type: 'log', level: 'error', text: String(e?.message ?? e) });
+    }
+  }
+  await saveResults();
+  return out;
 }
 
 // Results that exist already (from an earlier visit, or copied in): the same calls with nothing left to compute
@@ -494,9 +526,34 @@ const actions = {
   listing,
   existing: () => JSON.parse(self.existing()),
   remove: async ({ dataset }) => { py.runPython(`import shutil; shutil.rmtree(${JSON.stringify(`/results/${dataset}`)}, ignore_errors=True)`); await saveResults(); return JSON.parse(self.existing()); },
+  // Every result stored in this browser (Start anew, with its box ticked). The model files are kept.
+  removeAll: async () => {
+    py.runPython(`import shutil, pathlib
+for d in pathlib.Path("/results").iterdir() if pathlib.Path("/results").exists() else []:
+    shutil.rmtree(d, ignore_errors=True) if d.is_dir() else d.unlink()`);
+    await saveResults();
+    return JSON.parse(self.existing());
+  },
+  // Start anew: forget the chosen recordings and what was shown, as on a fresh start
+  clear: () => {
+    if (audioRoot) py.runPython(`import shutil; shutil.rmtree(${JSON.stringify(audioRoot)}, ignore_errors=True)`);
+    recordings = new Map();
+    loadedAudio = null;
+    audioRoot = null;
+    views.forget();
+    return true;
+  },
+  // annotations.csv as soon as it is chosen: its columns, and how its labels match each model's class names
+  annotations: ({ text, labelColumn }) => {
+    py.FS.mkdirTree('/tmp');
+    py.FS.writeFile('/tmp/emberiza_annotations.csv', text);
+    return JSON.parse(views.annotations('/tmp/emberiza_annotations.csv', labelColumn ?? 'species'));
+  },
+  benchmark: async ({ models: names, settings }) => ({ errors: await runBenchmark(names, settings), summary: JSON.parse(views.summary()) }),
   summary: () => JSON.parse(views.summary()),
   points: ({ model }) => JSON.parse(views.points(model)),
   predictions: ({ model }) => JSON.parse(views.predictions(model)),
+  probePredictions: ({ model }) => JSON.parse(views.probe_predictions(model)),
   segment,
   readText: ({ dataset, path }) => py.FS.readFile(`/results/${dataset}/${path}`, { encoding: 'utf8' }),
   kernelSelftest: () => self.kernelSelftest(),

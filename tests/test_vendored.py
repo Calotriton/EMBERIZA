@@ -45,4 +45,5 @@ def test_every_bacpipe_option_is_in_the_page():
     fixed = {k for k in _flat(settings) if k.endswith(".name") or k.endswith(".dataset_csv_path")}
     assert set(_flat(settings)) - fixed - fields == set()
     assert set(config) - fields - elsewhere == set()
-    assert fields - set(_flat(settings)) - set(config) == {"__backend"}, "the form has a field bacpipe does not know"
+    # EMBERIZA's own options start with "__": where the models run, and bacpipe's benchmark() after a run
+    assert fields - set(_flat(settings)) - set(config) == {"__backend", "__benchmark"}, "the form has a field bacpipe does not know"

@@ -1,6 +1,7 @@
 // EMBERIZA's page: it collects the recordings and bacpipe's options, asks the worker to run bacpipe, and draws
 // what bacpipe wrote. Nothing here computes a result.
-import { CONFIG_FIELDS, SETTINGS_GROUPS, HELP } from './options.js';
+import { CONFIG_FIELDS, SETTINGS_GROUPS, OPTION_TERMS } from './options.js';
+import { GUIDES, TERMS, READING } from './glossary.js';
 import { startTour, tourSeen } from './tour.js';
 import { embeddingField, RunPicture, flyIn, countUp } from './motion.js';
 
@@ -35,8 +36,8 @@ const call = (action, args = {}) => new Promise((resolve, reject) => {
 
 const state = {
   ready: false, busy: false, defaults: null, models: {}, settings: null, config: null, gpu: false,
-  dataset: null, files: [], chosenModels: store.get('models', ['perch_v2']),
-  summary: null, points: {}, selection: new Set(), existing: {}, runStarted: 0,
+  dataset: null, files: [], chosenModels: store.get('models', ['perch_v2']), benchmark: store.get('benchmark', false),
+  summary: null, points: {}, selection: new Set(), existing: {}, runStarted: 0, annotations: null,
 };
 
 worker.onmessage = ({ data }) => {
@@ -165,13 +166,13 @@ function control(field, values, onChange, defaults) {
   }
   const help = el('button', { type: 'button', className: 'help', textContent: '?', title: field.help });
   help.setAttribute('aria-label', `About ${field.label}`);
-  help.onclick = () => showHelp(field.label, `${field.help}${field.off ? `\n\n${field.off}` : ''}`, field.key);
+  help.onclick = () => showHelp(field.label, `${field.help}${field.off ? `\n\n${field.off}` : ''}`, field.keyText ? null : field.key, field.terms ?? OPTION_TERMS[field.key]);
   const label = el(field.type === 'multi' ? 'span' : 'label', { className: field.type === 'multi' ? 'label' : '', textContent: field.label });
   if (field.type !== 'multi') label.htmlFor = id;
   label.append(help);
   const changed = !off && !same(value, fieldValue(field, defaults));
   return el('div', { className: `field${off ? ' off' : ''}${changed ? ' changed' : ''}` }, label, input,
-    el('span', { className: 'key', textContent: field.key + (!field.off ? '' : 'force' in field ? ' · always off here' : ' · no effect in a browser') }));
+    el('span', { className: 'key', textContent: field.keyText ?? (field.key + (!field.off ? '' : 'force' in field ? ' · always off here' : ' · no effect in a browser')) }));
 }
 
 // The fields of a group that work in a browser. A heading is kept only when a working field follows it.
@@ -187,8 +188,12 @@ const isChanged = (f) => !f.off && !f.heading && !same(fieldValue(f, state.setti
 
 function renderOptions() {
   const onConfig = (key, v) => { setDeep(state.config, key, v); saveOptions(); };
-  $('config-form').replaceChildren(...CONFIG_FIELDS.filter((f) => !f.advanced).map((f) => control(f, state.config, onConfig, state.defaults.config)));
-  $('advanced-config').replaceChildren(...CONFIG_FIELDS.filter((f) => f.advanced).map((f) => control(f, state.config, onConfig, state.defaults.config)));
+  // EMBERIZA's own choices ("__" keys) are kept apart from bacpipe's config.yaml
+  const own = { __benchmark: state.benchmark };
+  const onOwn = (key, v) => { if (key === '__benchmark') { state.benchmark = v; store.set('benchmark', v); } renderOptions(); };
+  const configControl = (f) => (f.key.startsWith('__') ? control(f, own, onOwn, own) : control(f, state.config, onConfig, state.defaults.config));
+  $('config-form').replaceChildren(...CONFIG_FIELDS.filter((f) => !f.advanced).map(configControl));
+  $('advanced-config').replaceChildren(...CONFIG_FIELDS.filter((f) => f.advanced).map(configControl));
   const settingControl = (f) => (f.heading ? el('p', { className: 'subhead', textContent: f.heading })
     : control(f, f.key === '__backend' ? { __backend: state.gpu ? 'gpu' : 'cpu' } : state.settings,
       (key, v) => { if (key === '__backend') { state.gpu = v === 'gpu'; store.set('gpu', state.gpu); } else setDeep(state.settings, key, v); saveOptions(); },
@@ -223,17 +228,71 @@ function effectiveSettings(settings = state.settings) {
   return out;
 }
 
+let annotationsKey = '';
 function saveOptions() {
   store.set('config', state.config);
   store.set('settings', state.settings);
   renderOptions();
+  const key = `${state.settings.annotations_filename}|${state.settings.label_column}`;
+  if (key !== annotationsKey) { annotationsKey = key; if (annotationsFile()) checkAnnotations(); else { state.annotations = null; renderAnnotationsNote(); } }
   if (state.summary) redrawAll();
 }
 
-function showHelp(title, text, key) {
+// A help dialog: paragraphs, bacpipe's name of the option, and links into the glossary
+function showHelp(title, text, key, terms = []) {
   $('help-title').textContent = title;
-  $('help-text').textContent = key ? `${text}\n\nIn bacpipe: ${key}` : text;
-  $('help-dialog').showModal();
+  const parts = Array.isArray(text) ? [...text] : String(text).split('\n\n');
+  if (key) parts.push(`In bacpipe: ${key}`);
+  $('help-text').replaceChildren(...parts.map((t) => el('p', { textContent: t })));
+  const links = (terms ?? []).map(glossaryEntry).filter(Boolean);
+  $('help-terms').hidden = !links.length;
+  $('help-terms').replaceChildren(...(links.length ? [el('span', { className: 'label', textContent: 'In the glossary: ' }), ...linkList(links)] : []));
+  if (!$('help-dialog').open) $('help-dialog').showModal();
+}
+const showReading = (key) => showHelp(READING[key].title, READING[key].text, null, READING[key].terms);
+
+// ---------------------------------------------------------------------------------------- the glossary
+
+const glossaryEntry = (id) => GUIDES.find((g) => g.id === id) ?? TERMS.find((t) => t.id === id);
+function glossaryLink(entry) {
+  const a = el('a', { href: `#g-${entry.id}`, textContent: entry.title ?? entry.term });
+  a.onclick = (e) => { e.preventDefault(); for (const d of document.querySelectorAll('dialog[open]')) d.close(); openGlossary(entry.id); };
+  return a;
+}
+const linkList = (entries) => entries.flatMap((g, i) => [i ? ' · ' : '', glossaryLink(g)]);
+
+function renderGlossary() {
+  $('glossary-guides').replaceChildren(...GUIDES.map((g) => el('details', { className: 'guide-entry', id: `g-${g.id}` },
+    el('summary', { textContent: g.title }), ...g.text.map((t) => el('p', { textContent: t })),
+    el('p', { className: 'see' }, el('span', { className: 'label', textContent: 'Terms: ' }), ...linkList(g.terms.map(glossaryEntry).filter(Boolean))))));
+  const terms = [...TERMS].sort((a, b) => a.term.localeCompare(b.term, 'en', { sensitivity: 'base' }));
+  $('glossary-terms').replaceChildren(...terms.flatMap((t) => [el('dt', { id: `g-${t.id}`, textContent: t.term }),
+    el('dd', {}, el('span', { textContent: t.text }), t.see?.length ? el('span', { className: 'see' }, ' See ', ...linkList(t.see.map(glossaryEntry).filter(Boolean)), '.') : null)]));
+}
+
+function filterGlossary(query) {
+  const q = query.trim().toLowerCase();
+  for (const dt of $('glossary-terms').querySelectorAll('dt')) {
+    const dd = dt.nextElementSibling, hit = !q || dt.textContent.toLowerCase().includes(q) || dd.textContent.toLowerCase().includes(q);
+    dt.hidden = !hit; dd.hidden = !hit;
+  }
+  for (const d of $('glossary-guides').children) {
+    const hit = !q || d.textContent.toLowerCase().includes(q);
+    d.hidden = !hit;
+    if (q && hit) d.open = true;
+  }
+}
+
+function openGlossary(id) {
+  showTab('glossary');
+  if ($('glossary-filter').value) { $('glossary-filter').value = ''; filterGlossary(''); }
+  const target = id ? $(`g-${id}`) : null;
+  if (!target) { $('panel-glossary').scrollIntoView({ block: 'start' }); return; }
+  if (target.tagName === 'DETAILS') target.open = true;
+  target.scrollIntoView({ block: 'center' });
+  target.classList.remove('flash');
+  void target.offsetWidth;                         // restart the highlight
+  target.classList.add('flash');
 }
 
 function toYaml(obj, indent = '') {
@@ -278,7 +337,69 @@ function setFiles(entries) {                       // entries: [{path, file}] wi
   $('recordings-facts').replaceChildren(...facts.flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v })]));
   $('recordings-facts').hidden = false;
   $('drop').querySelector('.drop-title').textContent = 'Drop another folder to replace these';
+  state.annotations = null;
+  $('annotations-note').hidden = true;
+  if (annotations) checkAnnotations();
   updateRun();
+  updateAnew();
+}
+
+const annotationsFile = () => state.files.find(({ path }) => path === (state.settings?.annotations_filename ?? 'annotations.csv'));
+
+// What annotations.csv holds and how its labels match the classifiers' names, read by the engine as bacpipe reads it
+async function checkAnnotations() {
+  const found = annotationsFile();
+  if (!found || !state.ready) return;
+  try {
+    state.annotations = await call('annotations', { text: await found.file.text(), labelColumn: state.settings.label_column ?? 'species' });
+  } catch (e) {
+    state.annotations = { error: e.message };
+  }
+  renderAnnotationsNote();
+}
+
+function renderAnnotationsNote() {
+  const a = state.annotations, box = $('annotations-note');
+  if (!a) { box.hidden = true; return; }
+  const lines = [];
+  if (a.error) lines.push(el('p', { className: 'bad', textContent: `annotations.csv could not be read: ${a.error}` }));
+  else {
+    if (a.missing.length) lines.push(el('p', { className: 'bad', textContent: `annotations.csv has no column ${a.missing.join(', ')}. bacpipe needs audiofilename, start and end, and label: columns.` }));
+    const columns = Object.entries(a.columns).map(([c, v]) => `${c.replace('label:', '')} (${v.values})`).join(', ');
+    lines.push(el('p', { textContent: `${a.rows.toLocaleString('en')} annotations in ${a.files} recording${a.files === 1 ? '' : 's'}. Labels: ${columns || 'none'}.` }));
+    const chosen = new Set(state.files.map(({ path }) => path));
+    const absent = (a.file_list ?? []).filter((f) => !chosen.has(String(f).replaceAll('\\', '/')));
+    if (absent.length) lines.push(el('p', { className: 'warn', textContent: `${absent.length} annotated recording${absent.length === 1 ? ' is' : 's are'} not in this folder, such as ${absent[0]}. audiofilename must be the path of the recording inside the folder you chose.` }));
+    if (a.check) {
+      const counts = Object.entries(a.check).map(([model, rows]) => `${state.models[model]?.title ?? model} ${rows.filter((r) => r.class).length} of ${rows.length}`);
+      const see = el('button', { type: 'button', className: 'link-button', textContent: 'how each name matches' });
+      see.onclick = () => showNames(a.check, a.counts, `The ${Object.keys(a.counts ?? {}).length} labels of ${a.main} in annotations.csv, and the class of each classifier they match. Only the benchmark needs the names to match: clustering and probing work with any labels.`);
+      lines.push(el('p', {}, `Species names the classifiers know: ${counts.join(' · ')}. See `, see, '.'));
+    } else {
+      lines.push(el('p', { className: 'warn', textContent: `There is no column ${a.main}, the main label that clustering and probing are scored against. Choose another under Advanced settings, Your annotations, Main label.` }));
+    }
+  }
+  box.replaceChildren(...lines);
+  box.hidden = false;
+}
+
+// The species names table: each label of the annotations, and the class of each model it matches, with how
+const HOW = { exact: 'the same name', spelling: 'written differently', 'short code': 'short code', 'part of the name': 'a part of the name, check it' };
+function nameCell(r) {
+  if (r.class) return [el('span', { className: 'ok', textContent: r.class }), el('span', { className: 'how', textContent: ` · ${r.how === 'another name' ? `from the ${r.from}` : HOW[r.how] ?? r.how}` })];
+  const text = r.how === 'ambiguous' ? `fits several classes: ${r.suggestions.join(', ')}`
+    : r.suggestions.length ? `not found · closest: ${r.suggestions.join(', ')}` : 'not a class of this model';
+  return [el('span', { className: 'bad', textContent: text })];
+}
+function showNames(check, counts, intro) {
+  const models = Object.keys(check);
+  const labels = check[models[0]].map((r) => r.label);
+  $('names-intro').textContent = intro;
+  $('names-table').tHead.replaceChildren(el('tr', {}, el('th', { textContent: 'Your label' }), counts ? el('th', { className: 'num', textContent: 'Annotations' }) : null,
+    ...models.map((m) => el('th', { textContent: state.models[m]?.title ?? m }))));
+  $('names-table').tBodies[0].replaceChildren(...labels.map((label, i) => el('tr', {}, el('td', { textContent: label }),
+    counts ? el('td', { className: 'num', textContent: counts[label] ?? '' }) : null, ...models.map((m) => el('td', {}, nameCell(check[m][i]))))));
+  $('names-dialog').showModal();
 }
 
 async function readDropped(items) {
@@ -343,6 +464,8 @@ function onReady(data) {
   renderOptions();
   renderSaved();
   updateRun();
+  annotationsKey = `${state.settings.annotations_filename}|${state.settings.label_column}`;
+  if (annotationsFile()) checkAnnotations();
   const last = store.get('last');
   if (last && state.existing[last] && !location.hash.includes('fresh')) openSaved(last);
 }
@@ -366,6 +489,7 @@ async function busy(title, fn, running = false) {
   setEngine('busy', 'Working');
   progress(title);
   updateRun();
+  updateAnew();
   try { return await fn(); } finally {
     state.busy = false;
     state.running = false;
@@ -375,6 +499,7 @@ async function busy(title, fn, running = false) {
     $('progress').hidden = true;
     document.title = 'EMBERIZA';
     updateRun();
+    updateAnew();
   }
 }
 
@@ -399,7 +524,7 @@ async function runPipeline() {
   try {
     const report = await busy('Preparing', async () => {
       await call('recordings', { dataset: state.dataset, files: state.files });
-      return call('run', { config, settings: effectiveSettings(), gpu: state.gpu });
+      return call('run', { config, settings: effectiveSettings(), gpu: state.gpu, benchmark: state.benchmark });
     }, true);
     store.set(`run.${state.dataset}`, { config: state.config, settings: state.settings });
     store.set('last', state.dataset);
@@ -408,6 +533,10 @@ async function runPipeline() {
     showResults(report.summary);
     log('info', `Done in ${fmtTime(report.seconds)}: ${report.windows} windows embedded${report.backend ? ` on ${report.backend}` : ''}.`);
     if (report.evaluationError) showAlert(`The embeddings and maps are ready, but bacpipe's evaluation stopped: ${explain(report.evaluationError)}`);
+    else {
+      const failed = Object.entries(report.benchmark ?? {}).filter(([, why]) => why);
+      if (failed.length) showAlert(`The benchmark could not run for ${failed.map(([m, why]) => `${state.models[m]?.title ?? m}: ${why}`).join('. ')}.`);
+    }
     if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification('EMBERIZA has finished', { body: state.dataset });
   } catch (e) {
     if (e.message === 'stopped') { showAlert('Stopped. The recordings embedded so far are kept: run again to carry on from there.'); }
@@ -597,16 +726,46 @@ const GROUPERS = {
   week: (t) => { const d = new Date(`${t.slice(0, 10)}T00:00:00Z`); const day = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - day + 3); const first = new Date(Date.UTC(d.getUTCFullYear(), 0, 4));
     return `${d.getUTCFullYear()}-W${String(1 + Math.round(((d - first) / 864e5 - 3 + ((first.getUTCDay() + 6) % 7)) / 7)).padStart(2, '0')}`; },
 };
+// The scores of the built-in classifier (as bacpipe saved them) or of the trained linear probe, per model
 const predictions = {};
+const getPredictions = async (model, source) => {
+  const key = `${model}|${source}`;
+  predictions[key] ??= await call(source === 'probe' ? 'probePredictions' : 'predictions', { model });
+  return predictions[key];
+};
+let shownPredictions = '';
+
 async function drawPredictions() {
   const model = $('pr-model').value;
-  if (!model) return;
-  predictions[model] ??= await call('predictions', { model });
-  const p = predictions[model];
-  if (!p || !p.bin.length) { Plotly.purge('pr-plot'); $('pr-note').textContent = 'No predictions were saved for this model. Switch on "Run the built-in classifier" and run again.'; return; }
-  if (!$('pr-threshold').value || Number($('pr-threshold').value) < p.threshold) $('pr-threshold').value = p.threshold;
+  if (!model) {
+    Plotly.purge('pr-plot');
+    $('pr-note').textContent = 'No model of this run has predictions. Switch on "Run the built-in classifier" under Advanced settings, or tick probing with annotations, and run again.';
+    return;
+  }
+  const info = state.summary.models.find((m) => m.name === model) ?? {};
+  const source = $('pr-source');
+  source.querySelector('[value="builtin"]').disabled = !info.has_predictions;
+  source.querySelector('[value="probe"]').disabled = !info.has_probe;
+  if (source.selectedOptions[0]?.disabled) source.value = info.has_predictions ? 'builtin' : 'probe';
+  const view = $('pr-view').value;
+  for (const node of document.querySelectorAll('.pr-species-only')) node.hidden = view !== 'species';
+  for (const node of document.querySelectorAll('.pr-activity-only')) node.hidden = view !== 'activity';
+  if (!info.has_predictions && !info.has_probe) {
+    Plotly.purge('pr-plot');
+    $('pr-note').textContent = 'No predictions for this model. Switch on "Run the built-in classifier" under Advanced settings, or tick probing with annotations, and run again.';
+    return;
+  }
+  let p;
+  try { p = await getPredictions(model, source.value); } catch (e) { Plotly.purge('pr-plot'); $('pr-note').textContent = `The predictions could not be read: ${e.message}`; return; }
+  if (!p || !p.bin.length) { Plotly.purge('pr-plot'); $('pr-note').textContent = source.value === 'probe' ? 'The linear probe scored no window above 0.01.' : 'No species scored above the threshold in any window.'; return; }
+  const key = `${model}|${source.value}`;
+  if (shownPredictions !== key) { shownPredictions = key; $('pr-threshold').value = p.default ?? p.threshold; }
+  if (!$('pr-threshold').value || Number($('pr-threshold').value) < p.threshold) $('pr-threshold').value = p.default ?? p.threshold;
   $('pr-threshold').min = p.threshold;
-  const threshold = Number($('pr-threshold').value), group = GROUPERS[$('pr-by').value];
+  const threshold = Number($('pr-threshold').value);
+  const who = source.value === 'probe' ? 'the linear probe trained on your annotations' : "the model's own classifier";
+  if (view === 'activity') { drawActivity(p, threshold, who); return; }
+  const group = GROUPERS[$('pr-by').value];
   const groups = labelOrder(p.time.map((t, i) => group(t, p.file[i])));
   const col = new Map(groups.map((g, i) => [g, i]));
   const counts = new Map();
@@ -623,29 +782,92 @@ async function drawPredictions() {
   Plotly.react('pr-plot', [{ type: 'heatmap', z: top.map(([, row]) => [...row]), x: groups, y: top.map(([c, , total]) => `${p.species[c]} (${total})`),
     colorscale: [[0, 'rgba(0,0,0,0)'], [0.001, '#3a1c10'], [0.5, '#c2480c'], [1, '#ffd0a8']], xgap: 2, ygap: 2,
     colorbar: { thickness: 10, title: { text: 'windows', font: { size: 11 } }, outlinewidth: 0 }, hovertemplate: '%{y}<br>%{x}: %{z} windows<extra></extra>' }], layout, PLOT_CONFIG);
-  $('pr-note').textContent = `Windows in which the model's own classifier gave a confidence score of ${threshold} or more, out of ${p.bins} windows. bacpipe saved the scores above ${p.threshold}. A confidence score is not a probability, and a detection is not proof of presence.`;
+  $('pr-note').textContent = source.value === 'probe'
+    ? `Windows in which ${who} gave a class a score of ${threshold} or more, out of ${p.bins} windows. The probe knows only your annotated classes, and it labels every window as one of them, so a high score in a window with none of them is a false alarm.`
+    : `Windows in which ${who} gave a confidence score of ${threshold} or more, out of ${p.bins} windows. bacpipe saved the scores above ${p.threshold}. A confidence score is not a probability, and a detection is not proof of presence.`;
+}
+
+// bacpipe's presence heatmap (visualize_predictions.py): for one species, or all together, the windows above the
+// threshold in each hour (columns) of each day, week or month (rows). An hour with no recording stays empty.
+function drawActivity(p, threshold, who) {
+  const isDated = (t) => /^\d{4}-\d{2}-\d{2}_\d{2}/.test(t);                // windows of files without a date are left out
+  const dated = p.time.filter(isDated).length;
+  if (dated < p.time.length / 2) {
+    Plotly.purge('pr-plot');
+    $('pr-note').textContent = 'The file names of these recordings hold no date and time (such as 20250615_045602), so there is no activity by hour to show. Use "species by time", grouped by recording.';
+    return;
+  }
+  const totals = new Map();
+  for (let i = 0; i < p.bin.length; i++) if (p.score[i] >= threshold) totals.set(p.class[i], (totals.get(p.class[i]) ?? 0) + 1);
+  const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 300);
+  const select = $('pr-species'), wanted = select.value;
+  select.replaceChildren(el('option', { value: 'all', textContent: `all species (${ranked.reduce((s, [, n]) => s + n, 0)})` }),
+    ...ranked.map(([c, n]) => el('option', { value: String(c), textContent: `${p.species[c]} (${n})` })));
+  select.value = [...select.options].some((o) => o.value === wanted) ? wanted : (ranked.length ? String(ranked[0][0]) : 'all');
+  const species = select.value === 'all' ? null : Number(select.value);
+  const rowOf = { day: (t) => t.slice(0, 10), week: GROUPERS.week, month: (t) => t.slice(0, 7) }[$('pr-rows').value];
+  const rows = labelOrder(p.time.filter(isDated).map(rowOf));
+  const at = new Map(rows.map((r, i) => [r, i]));
+  const grid = rows.map(() => new Array(24).fill(null));
+  for (const t of p.time) if (isDated(t)) grid[at.get(rowOf(t))][Number(t.slice(11, 13))] ??= 0;
+  for (let i = 0; i < p.bin.length; i++) {
+    if (p.score[i] < threshold || (species !== null && p.class[i] !== species)) continue;
+    const t = p.time[p.bin[i]];
+    if (isDated(t)) grid[at.get(rowOf(t))][Number(t.slice(11, 13))] += 1;
+  }
+  const hours = Array.from({ length: 24 }, (_, h) => h);
+  const layout = plotLayout({ margin: { l: 96, r: 12, t: 12, b: 50 }, height: Math.max(300, Math.min(1200, 90 + 22 * rows.length)) });
+  layout.xaxis = { ...layout.xaxis, title: { text: 'hour of day' }, tickvals: [0, 3, 6, 9, 12, 15, 18, 21, 23], range: [-0.5, 23.5] };
+  layout.yaxis = { ...layout.yaxis, type: 'category', autorange: 'reversed' };
+  const name = species === null ? 'all species' : p.species[species];
+  Plotly.react('pr-plot', [{ type: 'heatmap', z: grid, x: hours, y: rows, zmin: 0, xgap: 1, ygap: 1, hoverongaps: false,
+    colorscale: [[0, '#3a1c10'], [0.5, '#c2480c'], [1, '#ffd0a8']],
+    colorbar: { thickness: 10, title: { text: species === null ? 'detections' : 'windows', font: { size: 11 } }, outlinewidth: 0 },
+    hovertemplate: `%{y}, %{x} h: %{z} ${species === null ? 'detections' : 'windows'}<extra>${name}</extra>` }], layout, PLOT_CONFIG);
+  $('pr-note').textContent = `${species === null ? 'Detections of all species together (a window with two species counts twice)' : `Windows with ${name}`} at a score of ${threshold} or more from ${who}, in each hour of each ${$('pr-rows').value}. An empty cell means nothing was recorded then, and 0 means there was sound but no detection.${
+    p.source === 'probe' ? ' The probe knows only your annotated classes and puts every window into one of them, so windows with none of them are counted too: compare with the built-in classifier, and listen.' : ''}`;
 }
 
 function drawEvaluation() {
+  drawBenchmark();
   const models = state.summary.models;
   const withClust = models.filter((m) => m.clustering);
   if (!withClust.length) { Plotly.purge('ev-clust-plot'); $('ev-clust-plot').textContent = ''; $('ev-clust-note').textContent = 'No clustering yet. Tick "clustering" under What to make, and run.'; }
   else {
-    // bacpipe's keys are "<grouping>-<label>": k-means against each label, and each annotated label against the others.
-    // Shown here: k-means against every label. Its score against an annotated label is stored as "<label>-kmeans".
+    // bacpipe's keys are "<grouping>-<label>": the k-means clusters against each label ("kmeans-time_of_day"), and
+    // each annotated label against the others ("species-time_of_day"). k-means against an annotated label is stored
+    // as "<label>-kmeans". "_no_noise" marks the scores on the annotated windows only.
     const metric = $('ev-metric').value, noise = $('ev-annotated').checked ? '_no_noise' : '';
-    const scoreOf = (scores, label) => scores[`kmeans${noise}-${label}`] ?? scores[`${label}${noise}-kmeans`];
-    const labels = [...new Set(withClust.flatMap((m) => Object.keys(m.clustering[metric] ?? {}).flatMap((k) => {
-      const [group, label] = [k.slice(0, k.indexOf('-')), k.slice(k.indexOf('-') + 1)];
-      return group.startsWith('kmeans') ? [label] : label === 'kmeans' ? [group.replace(/_no_noise$/, '')] : [];
-    })))].filter((l) => !['start', 'end', 'kmeans', 'kmeans_no_noise'].includes(l));
-    const annotated = new Set(withClust.flatMap((m) => Object.keys(m.clustering[metric] ?? {}).filter((k) => k.endsWith('-kmeans')).map((k) => k.split('-')[0].replace(/_no_noise$/, ''))));
-    labels.sort((a, b) => Number(annotated.has(b)) - Number(annotated.has(a)));
+    const keys = withClust.flatMap((m) => Object.keys(m.clustering[metric] ?? {}));
+    const split = (k) => [k.slice(0, k.indexOf('-')).replace(/_no_noise$/, ''), k.slice(k.indexOf('-') + 1)];
+    const annotated = new Set(keys.filter((k) => k.endsWith('-kmeans')).map((k) => split(k)[0]));
+    const mainLabel = state.summary.label_column ?? 'species';
+    const byAnnotations = annotated.has(mainLabel);
+    const groupsBox = $('ev-groups');
+    groupsBox.querySelector('[value="annotations"]').disabled = !byAnnotations;
+    groupsBox.querySelector('[value="annotations"]').textContent = `your annotations (${nice(mainLabel)})`;
+    if (!byAnnotations) groupsBox.value = 'kmeans';
+    const groups = groupsBox.value;
+    let labels, scoreOf;
+    if (groups === 'annotations') {
+      labels = [...new Set(keys.map(split).filter(([g, l]) => g === mainLabel && !['start', 'end', 'kmeans', mainLabel].includes(l)).map(([, l]) => l))];
+      scoreOf = (scores, label) => scores[`${mainLabel}${noise}-${label}`];
+    } else {
+      labels = [...new Set(keys.flatMap((k) => {
+        const [group, label] = split(k);
+        return group === 'kmeans' ? [label] : label === 'kmeans' ? [group] : [];
+      }))].filter((l) => !['start', 'end', 'kmeans'].includes(l));
+      labels.sort((a, b) => Number(annotated.has(b)) - Number(annotated.has(a)));
+      scoreOf = (scores, label) => scores[`kmeans${noise}-${label}`] ?? scores[`${label}${noise}-kmeans`];
+    }
     $('ev-annotated-wrap').hidden = annotated.size === 0;
+    const what = groups === 'annotations' ? `your ${nice(mainLabel)} annotations` : 'k-means';
     Plotly.react('ev-clust-plot', withClust.map((m, i) => ({ type: 'bar', name: state.models[m.name]?.title ?? m.name, x: labels.map((l) => (annotated.has(l) ? `${nice(l)} (annotated)` : nice(l))),
-      y: labels.map((l) => scoreOf(m.clustering[metric], l) ?? null), marker: { color: PALETTE[i] }, hovertemplate: `k-means against %{x}: ${metric} %{y:.3f}<extra>%{fullData.name}</extra>` })),
+      y: labels.map((l) => scoreOf(m.clustering[metric], l) ?? null), marker: { color: PALETTE[i] }, hovertemplate: `${what} against %{x}: ${metric} %{y:.3f}<extra>%{fullData.name}</extra>` })),
     plotLayout({ barmode: 'group', margin: { l: 50, r: 8, t: 8, b: 110 }, yaxis: { ...plotLayout().yaxis, title: { text: metric === 'AMI' ? 'adjusted mutual information' : 'adjusted Rand index' }, range: [-0.1, 1.02] } }), PLOT_CONFIG);
-    $('ev-clust-note').textContent = `How well the k-means clusters of the embeddings match each label: 1 is the same grouping, 0 is what chance gives.${annotated.size ? ' An annotated label is the strongest test. Labels from file names and folders show what else the embeddings are organised by.' : ''} bacpipe does not seed k-means, so the scores change a little between runs.`;
+    $('ev-clust-note').textContent = groups === 'annotations'
+      ? `How well your ${nice(mainLabel)} annotations go with each other label: a high bar means a class is tied to a site, an hour or a date, as the bacpipe paper describes. These scores do not depend on the model's embeddings, only on which windows each model's ground truth covers.`
+      : `How well the k-means clusters of the embeddings match each label: 1 is the same grouping, 0 is what chance gives.${annotated.size ? ' An annotated label is the strongest test. Labels from file names and folders show what else the embeddings are organised by.' : ''} bacpipe does not seed k-means, so the scores change a little between runs.`;
   }
   const kind = $('ev-probe').value;
   const withProbe = models.filter((m) => m.probing?.[kind]);
@@ -661,6 +883,54 @@ function drawEvaluation() {
   }), el('p', { textContent: 'With few test windows these numbers are noisy. Windows from one recording are in both the training and the test part, which flatters the scores.' }));
 }
 
+// The benchmark of each model's own classifier against the annotations (bacpipe's benchmark(), run by EMBERIZA).
+// The species are named by your labels, so that the two models, which name species differently, line up.
+function drawBenchmark() {
+  const models = state.summary.models;
+  const done = models.filter((m) => m.benchmark?.report);
+  const canRun = Boolean(state.summary.annotations) && models.some((m) => m.has_predictions);
+  $('bench-run').disabled = !canRun || state.busy;
+  $('bench-run').textContent = models.some((m) => m.benchmark) ? 'Run it again' : 'Run the benchmark';
+  $('bench-run').title = canRun ? '' : !state.summary.annotations ? 'Choose the recordings with their annotations.csv again (step 1)' : 'The built-in classifier did not run';
+  $('bench-names').hidden = !models.some((m) => m.benchmark?.names);
+  const notes = [];
+  for (const m of models.filter((x) => x.benchmark?.error)) notes.push(el('p', { className: 'warn', textContent: `${state.models[m.name]?.title ?? m.name}: ${m.benchmark.error}` }));
+  if (!done.length) {
+    Plotly.purge('bench-plot');
+    $('bench-plot').hidden = true;
+    notes.push(el('p', { textContent: !state.summary.annotations && !models.some((m) => m.benchmark)
+      ? 'The benchmark needs your annotations.csv. Choose the recordings with it in step 1, then run, or press Run the benchmark after choosing them.'
+      : 'Not run yet. Tick "Benchmark the classifier" before a run, or press Run the benchmark.' }));
+    $('bench-note').replaceChildren(...notes);
+    return;
+  }
+  $('bench-plot').hidden = false;
+  const metric = $('bench-metric').value;
+  // your label -> the class of each model it was scored as
+  const classOf = (m, label) => m.benchmark.renamed?.[label] ?? label;
+  const labels = [...new Set(done.flatMap((m) => (m.benchmark.names ?? []).map((r) => r.label).filter((l) => m.benchmark.report[classOf(m, l)])))].sort();
+  const value = (m, label) => {
+    const cls = classOf(m, label), row = m.benchmark.report[cls];
+    if (!row) return null;
+    return metric === 'ap' ? m.benchmark.average_precision?.[cls] ?? null : row[metric];
+  };
+  Plotly.react('bench-plot', done.map((m, i) => ({ type: 'bar', name: state.models[m.name]?.title ?? m.name, x: labels, y: labels.map((l) => value(m, l)),
+    customdata: labels.map((l) => [classOf(m, l), m.benchmark.report[classOf(m, l)]?.support ?? 0, m.benchmark.detections?.[classOf(m, l)] ?? 0]),
+    marker: { color: PALETTE[models.indexOf(m)] ?? PALETTE[i] },
+    hovertemplate: '%{x}<br>as %{customdata[0]}<br>%{y:.3f} · %{customdata[1]} annotated windows, %{customdata[2]} detected<extra>%{fullData.name}</extra>' })),
+  plotLayout({ barmode: 'group', margin: { l: 50, r: 8, t: 8, b: 90 }, yaxis: { ...plotLayout().yaxis, title: { text: { 'f1-score': 'F1', precision: 'precision', recall: 'recall', ap: 'average precision' }[metric] }, range: [0, 1.02] } }), PLOT_CONFIG);
+  for (const m of done) {
+    const b = m.benchmark, r = b.report, title = state.models[m.name]?.title ?? m.name;
+    const avg = (k) => (r[k] ? `${k} F1 ${r[k]['f1-score'].toFixed(3)}` : null);
+    notes.push(el('p', { textContent: `${title}: ${[avg('micro avg'), avg('macro avg'), b.map != null ? `mAP ${b.map.toFixed(3)}` : null].filter(Boolean).join(' · ')}, on ${b.annotated_windows} annotated windows of ${b.windows}, counting the scores above ${b.threshold}.` }));
+    if (b.shared?.length === 1) notes.push(el('p', { className: 'warn', textContent: `${title} was scored on one species only, ${b.shared[0]}. Every window bacpipe scores then holds it, so precision and average precision are 1 by construction. Only the recall says something here.` }));
+    if (b.undetected?.length) notes.push(el('p', { textContent: `${title} never detected ${b.undetected.map((u) => `${u.label}${u.class !== u.label ? ` (${u.class})` : ''}, ${u.windows} annotated window${u.windows === 1 ? '' : 's'}`).join(' · ')}. bacpipe leaves such species out of its report instead of counting them as missed. Lowering "Keep confidence scores above" and running again keeps more of the classifier's scores.` }));
+    if (b.not_a_class?.length) notes.push(el('p', { className: 'warn', textContent: `Not a class of ${title}: ${b.not_a_class.map((u) => u.label).join(', ')}. See Species names.` }));
+  }
+  if (done.some((m) => m.benchmark.aligned)) notes.push(el('p', { className: 'hint', textContent: "Some recordings have no annotation. bacpipe's own benchmark stops on such a dataset. EMBERIZA put each annotation on its window, and the result is the one bacpipe would give." }));
+  $('bench-note').replaceChildren(...notes);
+}
+
 async function drawFiles() {
   const files = await call('listing', { dataset: state.dataset });
   const total = files.reduce((s, f) => s + f.bytes, 0);
@@ -668,16 +938,17 @@ async function drawFiles() {
   $('files-table').tBodies[0].replaceChildren(...files.map((f) => el('tr', {}, el('td', { textContent: f.path }), el('td', { className: 'num', textContent: fmtBytes(f.bytes) }))));
 }
 
-const drawers = { explore: drawExplore, compare: drawCompare, predictions: drawPredictions, evaluation: drawEvaluation, files: drawFiles, log: () => {}, about: () => {} };
+const drawers = { explore: drawExplore, compare: drawCompare, predictions: drawPredictions, evaluation: drawEvaluation, files: drawFiles, log: () => {}, about: () => {}, glossary: () => {} };
+const STANDALONE = new Set(['about', 'glossary']);            // panels that open before there are results
 let currentTab = 'explore', returnTab = 'explore';
 function showTab(name) {
   currentTab = name;
-  if (name !== 'about') returnTab = name;
+  if (!STANDALONE.has(name)) returnTab = name;
   for (const tab of document.querySelectorAll('.tabs [role="tab"]')) tab.setAttribute('aria-selected', String(tab.dataset.tab === name));
   for (const panel of document.querySelectorAll('.panel')) panel.hidden = panel.id !== `panel-${name}`;
-  $('welcome').hidden = Boolean(state.summary) || name === 'about';
+  $('welcome').hidden = Boolean(state.summary) || STANDALONE.has(name);
   if (!$('welcome').hidden) restart();
-  if (state.summary || name === 'about') Promise.resolve(drawers[name]()).catch((e) => showAlert(`Could not draw this: ${e.message}`));
+  if (state.summary || STANDALONE.has(name)) Promise.resolve(drawers[name]()).catch((e) => showAlert(`Could not draw this: ${e.message}`));
 }
 function redrawAll() {
   const spec = $('seg-spec');
@@ -686,9 +957,43 @@ function redrawAll() {
     layout.xaxis.title = { text: old.xaxis.title?.text }; layout.yaxis.title = { text: old.yaxis.title?.text };
     Plotly.react(spec, spec.data, layout, { ...PLOT_CONFIG, displayModeBar: false });
   }
-  for (const id of ['ex-plot', 'pr-plot', 'ev-clust-plot', 'ev-probe-plot']) if ($(id)?.data) Plotly.purge(id);
+  for (const id of ['ex-plot', 'pr-plot', 'ev-clust-plot', 'ev-probe-plot', 'bench-plot']) if ($(id)?.data) Plotly.purge(id);
   $('cmp-grid').replaceChildren();
   showTab(currentTab);
+}
+
+function updateAnew() {
+  $('start-anew').hidden = !(state.summary || state.files.length || state.annotations);
+  $('start-anew').disabled = state.busy;
+}
+
+// Start anew: close the results, forget the recordings, and optionally delete every saved result
+async function startAnew(deleteSaved) {
+  if (state.busy) return;
+  try {
+    await call('clear');
+    if (deleteSaved) state.existing = await call('removeAll');
+  } catch (e) { showAlert(`Not everything could be cleared: ${e.message}`); }
+  Object.assign(state, { summary: null, files: [], dataset: null, points: {}, annotations: null, selection: new Set(), flown: new Set() });
+  for (const k of Object.keys(predictions)) delete predictions[k];
+  shownPredictions = '';
+  store.set('last', null);
+  for (const id of ['ex-plot', 'seg-spec', 'pr-plot', 'ev-clust-plot', 'ev-probe-plot', 'bench-plot']) if ($(id)?.data) Plotly.purge(id);
+  const audio = $('seg-audio');
+  if (audio.src) { URL.revokeObjectURL(audio.src); audio.removeAttribute('src'); }
+  $('seg').hidden = true; $('seg-empty').hidden = false; $('seg-facts').replaceChildren();
+  $('cmp-grid').replaceChildren(); $('stats').replaceChildren(); $('failed').hidden = true; $('log').replaceChildren();
+  $('ex-label').replaceChildren(); $('cmp-label').replaceChildren();
+  $('recordings-facts').hidden = true; $('annotations-note').hidden = true;
+  $('drop').querySelector('.drop-title').textContent = 'Drop a folder of recordings';
+  $('folder-input').value = ''; $('files-input').value = '';
+  $('results').hidden = true;
+  showAlert('');
+  returnTab = 'explore';
+  showTab('explore');
+  renderSaved();
+  updateRun();
+  updateAnew();
 }
 
 function showResults(summary) {
@@ -702,7 +1007,7 @@ function showResults(summary) {
     [fmtTime(Math.max(...summary.models.map((m) => m.seconds))), 'of sound'], [windows.toLocaleString('en'), 'embeddings'],
     ...summary.models.map((m) => [`${m.embeddings.toLocaleString('en')} × ${m.embedding_size}`, `${state.models[m.name]?.title ?? m.name}, ${m.segment_s} s windows`])];
   $('stats').replaceChildren(...tiles.map(([v, l], i) => {
-    const value = el('div', { className: 'value' });
+    const value = el('div', { className: `value${v.length > 11 ? ' long' : ''}`, title: v });
     countUp(value, v);
     const tile = el('div', { className: 'stat' }, value, el('div', { className: 'label', textContent: l }));
     tile.style.setProperty('--i', i);
@@ -714,11 +1019,13 @@ function showResults(summary) {
     summary.failed.slice(0, 20).map((f) => `${f.file} (${f.reason})`).join(' · '));
   const names = summary.models.map((m) => m.name);
   fillSelect($('ex-model'), names, $('ex-model').value, (m) => state.models[m]?.title ?? m);
-  fillSelect($('pr-model'), names.filter((n) => summary.models.find((m) => m.name === n).has_predictions), $('pr-model').value, (m) => state.models[m]?.title ?? m);
+  fillSelect($('pr-model'), names.filter((n) => { const m = summary.models.find((x) => x.name === n); return m.has_predictions || m.has_probe; }), $('pr-model').value, (m) => state.models[m]?.title ?? m);
   $('ex-label').replaceChildren();
   $('cmp-label').replaceChildren();
   $('tab-compare').hidden = names.length < 2;
-  showTab(names.length < 2 && currentTab === 'compare' ? 'explore' : (currentTab === 'about' ? 'explore' : currentTab));
+  shownPredictions = '';
+  updateAnew();
+  showTab(names.length < 2 && currentTab === 'compare' ? 'explore' : (STANDALONE.has(currentTab) ? 'explore' : currentTab));
 }
 
 // ---------------------------------------------------------------------------------------- wiring
@@ -764,17 +1071,42 @@ $('export-settings').onclick = () => {
   const config = { ...state.config, models: state.chosenModels, audio_dir: state.dataset ?? '' };
   saveBlob(new Blob([`# EMBERIZA: bacpipe's config.yaml\n${toYaml(config)}\n\n# bacpipe's settings.yaml\n${toYaml(effectiveSettings())}\n`], { type: 'text/yaml' }), 'emberiza_bacpipe_options.yaml');
 };
-for (const tab of document.querySelectorAll('[data-tab]')) tab.addEventListener('click', (e) => { e.preventDefault(); showTab(tab.dataset.tab); if (tab.dataset.tab === 'about') $('panel-about').scrollIntoView({ block: 'start' }); });
-for (const button of document.querySelectorAll('[data-help]')) button.onclick = () => showHelp(button.dataset.help === 'clustering' ? 'Clustering scores' : 'Probing', HELP[button.dataset.help]);
+for (const tab of document.querySelectorAll('[data-tab]')) tab.addEventListener('click', (e) => {
+  e.preventDefault();
+  if (tab.dataset.tab === 'glossary') { openGlossary(); return; }
+  showTab(tab.dataset.tab);
+  if (tab.dataset.tab === 'about') $('panel-about').scrollIntoView({ block: 'start' });
+});
+for (const button of document.querySelectorAll('[data-read]')) button.onclick = () => showReading(button.dataset.read);
+renderGlossary();
+$('glossary-filter').oninput = () => filterGlossary($('glossary-filter').value);
+$('glossary-back').onclick = () => showTab(returnTab);
+$('start-anew').onclick = () => { $('anew-delete').checked = false; $('anew-dialog').showModal(); };
+$('anew-dialog').onclose = () => { if ($('anew-dialog').returnValue === 'yes') startAnew($('anew-delete').checked); };
 $('ex-model').onchange = () => { $('ex-label').replaceChildren(); drawExplore(); };
 $('ex-label').onchange = () => { store.set('label', $('ex-label').value); drawExplore(); };
 $('ex-annotated').onchange = drawExplore;
 $('cmp-label').onchange = drawCompare;
 $('cmp-annotated').onchange = drawCompare;
-for (const id of ['pr-model', 'pr-by', 'pr-threshold', 'pr-top']) $(id).onchange = drawPredictions;
-$('ev-probe').onchange = drawEvaluation;
-$('ev-metric').onchange = drawEvaluation;
-$('ev-annotated').onchange = drawEvaluation;
+for (const id of ['pr-model', 'pr-source', 'pr-view', 'pr-by', 'pr-threshold', 'pr-top', 'pr-species', 'pr-rows']) $(id).onchange = drawPredictions;
+for (const id of ['ev-probe', 'ev-metric', 'ev-annotated', 'ev-groups']) $(id).onchange = drawEvaluation;
+$('bench-metric').onchange = drawBenchmark;
+$('bench-names').onclick = () => {
+  const done = state.summary.models.filter((m) => m.benchmark?.names);
+  const labels = [...new Set(done.flatMap((m) => m.benchmark.names.map((r) => r.label)))];
+  const check = Object.fromEntries(done.map((m) => [m.name, labels.map((l) => m.benchmark.names.find((r) => r.label === l) ?? { label: l, class: null, suggestions: [] })]));
+  showNames(check, null, 'How the benchmark matched each annotated label to a class of each classifier.');
+};
+$('bench-run').onclick = async () => {
+  const names = state.summary.models.filter((m) => m.has_predictions).map((m) => m.name);
+  try {
+    const out = await busy('Benchmarking the classifiers', () => call('benchmark', { models: names, settings: effectiveSettings() }));
+    state.summary = out.summary;
+    const failed = Object.entries(out.errors ?? {}).filter(([, why]) => why);
+    showAlert(failed.length ? `The benchmark could not run for ${failed.map(([m, why]) => `${state.models[m]?.title ?? m}: ${why}`).join('. ')}.` : '');
+    drawEvaluation();
+  } catch (e) { showAlert(`The benchmark could not run: ${e.message}`); }
+};
 $('ex-save-selection').onclick = async () => {
   const pts = await getPoints($('ex-model').value), label = $('ex-label').value;
   const rows = [...state.selection].sort((a, b) => a - b).map((i) => [pts.file[i].replaceAll('\\', '/'), pts.start[i], pts.end[i], pts.labels[label][i], pts.x[i], pts.y[i]].join(','));
@@ -787,7 +1119,7 @@ $('delete-results').onclick = async () => {
   if (!(await ask(`Delete the results of "${state.dataset}" stored in this browser? Files you downloaded are kept.`, 'Delete', 'Keep'))) return;
   state.existing = await call('remove', { dataset: state.dataset });
   state.summary = null; store.set('last', null);
-  $('results').hidden = true; $('welcome').hidden = false; renderSaved(); restart();
+  $('results').hidden = true; $('welcome').hidden = false; renderSaved(); restart(); updateAnew();
 };
 $('open-results').onclick = () => $('results-input').click();
 $('results-input').onchange = async (e) => {
