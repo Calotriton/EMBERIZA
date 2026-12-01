@@ -1,9 +1,9 @@
 // EMBERIZA's page: it collects the recordings and bacpipe's options, asks the worker to run bacpipe, and draws
 // what bacpipe wrote. Nothing here computes a result.
-import { CONFIG_FIELDS, SETTINGS_GROUPS, OPTION_TERMS } from './options.js';
-import { GUIDES, TERMS, READING } from './glossary.js';
-import { startTour, tourSeen } from './tour.js';
-import { embeddingField, RunPicture, flyIn, countUp } from './motion.js';
+import { CONFIG_FIELDS, SETTINGS_GROUPS, OPTION_TERMS } from './options.js?v=dev';
+import { GUIDES, TERMS, READING } from './glossary.js?v=dev';
+import { startTour, tourSeen } from './tour.js?v=dev';
+import { embeddingField, RunPicture, flyIn, countUp } from './motion.js?v=dev';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -25,7 +25,10 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // ---------------------------------------------------------------------------------------- the worker
 
-const worker = new Worker('worker.js', { type: 'module' });
+// The stamp "dev" in the addresses of the page's own files becomes the commit when the site is published
+// (tools/stamp.py), so that a browser cannot mix the files of two versions from its cache. The worker passes the same
+// stamp on to the Python files it fetches.
+const worker = new Worker('worker.js?v=dev', { type: 'module' });
 const waiting = new Map();
 let nextId = 1;
 const call = (action, args = {}) => new Promise((resolve, reject) => {
@@ -530,7 +533,12 @@ async function runPipeline() {
     store.set('last', state.dataset);
     state.existing = await call('existing');
     renderSaved();
-    showResults(report.summary);
+    // The run is done and saved here: a problem in showing it must not read as a failed run
+    try { showResults(report.summary); } catch (e) {
+      console.error(e);
+      showAlert(`The run finished and its results are saved, but they could not be shown: ${e.message}. Reload the page and open ${state.dataset} under Saved in this browser.`);
+      return;
+    }
     log('info', `Done in ${fmtTime(report.seconds)}: ${report.windows} windows embedded${report.backend ? ` on ${report.backend}` : ''}.`);
     if (report.evaluationError) showAlert(`The embeddings and maps are ready, but bacpipe's evaluation stopped: ${explain(report.evaluationError)}`);
     else {
@@ -948,7 +956,8 @@ function showTab(name) {
   for (const panel of document.querySelectorAll('.panel')) panel.hidden = panel.id !== `panel-${name}`;
   $('welcome').hidden = Boolean(state.summary) || STANDALONE.has(name);
   if (!$('welcome').hidden) restart();
-  if (state.summary || STANDALONE.has(name)) Promise.resolve(drawers[name]()).catch((e) => showAlert(`Could not draw this: ${e.message}`));
+  const draw = drawers[name];
+  if (draw && (state.summary || STANDALONE.has(name))) Promise.resolve().then(draw).catch((e) => showAlert(`Could not draw this: ${e.message}`));
 }
 function redrawAll() {
   const spec = $('seg-spec');

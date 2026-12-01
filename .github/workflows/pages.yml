@@ -5,7 +5,7 @@ name: Publish the app
 on:
   push:
     branches: [main]
-    paths: ["app/**", ".github/workflows/pages.yml"]
+    paths: ["app/**", "tools/stamp.py", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -26,6 +26,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/configure-pages@v6
+      # Each version's files get their own addresses (?v=<commit>), so that a browser cannot mix two versions from
+      # its cache. GitHub Pages lets browsers keep files for 10 minutes. See tools/stamp.py.
+      - name: Stamp the page's files with the commit
+        run: python3 tools/stamp.py "${GITHUB_SHA::10}" app
       - uses: actions/upload-pages-artifact@v5
         with:
           path: app

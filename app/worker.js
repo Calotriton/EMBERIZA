@@ -216,9 +216,12 @@ async function start() {
       try { return await fetch(url); } catch (e) { if (i >= tries) throw e; await new Promise((r) => setTimeout(r, 400 * i)); }
     }
   };
-  const manifest = await (await fetchRetry('py/manifest.json')).json();
+  // The Python files carry this worker's version stamp (the "v" of its own address, set by tools/stamp.py when the
+  // site is published), so that a browser cannot take Python files it kept from another version
+  const stamp = encodeURIComponent(new URL(self.location.href).searchParams.get('v') ?? 'dev');
+  const manifest = await (await fetchRetry(`py/manifest.json?v=${stamp}`)).json();
   await Promise.all(manifest.files.map(async (f) => {
-    const res = await fetchRetry(`py/${f}`);
+    const res = await fetchRetry(`py/${f}?v=${stamp}`);
     if (!res.ok) throw new Error(`py/${f}: HTTP ${res.status}`);
     const path = `/app/py/${f}`;
     py.FS.mkdirTree(path.slice(0, path.lastIndexOf('/')));
