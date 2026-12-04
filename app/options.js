@@ -18,7 +18,7 @@ export const CONFIG_FIELDS = [
     help: "Compare the model's own classifier with your annotations, window by window: precision, recall and F1 for each species, and the mean average precision. It needs annotations.csv, with species the classifiers know. bacpipe offers it as a Python function, not in config.yaml, so EMBERIZA runs it after bacpipe's evaluation. It can be run again later in the Evaluation tab.",
     terms: ['how-benchmark', 'species-names'] },
   { key: 'overwrite', label: 'Redo the evaluation', type: 'bool', advanced: true,
-    help: 'Compute the labels, ground truth, clustering and probing again when they exist. Embeddings are never computed twice by this: see "Use saved embeddings".' },
+    help: 'Compute the labels, ground truth, clustering and probing again when they exist, with a new split of the annotated windows into training and test windows. Tick it after changing the annotations, the main label, the shares for training and testing or the rare-label filter. Embeddings are never computed twice by this: see "Use saved embeddings".' },
 ];
 
 export const SETTINGS_GROUPS = [

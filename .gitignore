@@ -18,3 +18,7 @@ logs/
 tests/reference/
 tests/out*/
 tests/shots/
+
+# The user guide is shared as PDF. Its Word source stays local
+docs/*.docx
+~$*

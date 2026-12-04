@@ -840,7 +840,7 @@ function drawEvaluation() {
   drawBenchmark();
   const models = state.summary.models;
   const withClust = models.filter((m) => m.clustering);
-  if (!withClust.length) { Plotly.purge('ev-clust-plot'); $('ev-clust-plot').textContent = ''; $('ev-clust-note').textContent = 'No clustering yet. Tick "clustering" under What to make, and run.'; }
+  if (!withClust.length) { Plotly.purge('ev-clust-plot'); $('ev-clust-plot').textContent = ''; $('ev-clust-note').textContent = 'No clustering yet. Tick "clustering" under Run settings, and run.'; }
   else {
     // bacpipe's keys are "<grouping>-<label>": the k-means clusters against each label ("kmeans-time_of_day"), and
     // each annotated label against the others ("species-time_of_day"). k-means against an annotated label is stored
@@ -879,7 +879,7 @@ function drawEvaluation() {
   }
   const kind = $('ev-probe').value;
   const withProbe = models.filter((m) => m.probing?.[kind]);
-  if (!withProbe.length) { Plotly.purge('ev-probe-plot'); $('ev-probe-plot').textContent = ''; $('ev-probe-note').textContent = 'No probing yet. It needs an annotations.csv file in the recordings folder, and "probing" ticked under What to make.'; return; }
+  if (!withProbe.length) { Plotly.purge('ev-probe-plot'); $('ev-probe-plot').textContent = ''; $('ev-probe-note').textContent = 'No probing yet. It needs an annotations.csv file in the recordings folder, and "probing" ticked under Run settings.'; return; }
   const classes = [...new Set(withProbe.flatMap((m) => Object.keys(m.probing[kind].per_class_accuracy ?? {})))];
   Plotly.react('ev-probe-plot', withProbe.map((m, i) => ({ type: 'bar', name: state.models[m.name]?.title ?? m.name, x: classes,
     y: classes.map((c) => m.probing[kind].per_class_accuracy?.[c]), marker: { color: PALETTE[i] }, customdata: classes.map((c) => m.probing[kind].items_per_class?.[c] ?? 0),

@@ -277,7 +277,32 @@ class Engine:
     def evaluate(self):
         """play(): model_specific_evaluation(loader_dict, **kwargs), then cross_model_evaluation(**kwargs)."""
         kwargs = dict(self.kwargs, models=[m for m in self.kwargs["models"] if m in self.loaders])
+        if kwargs.get("overwrite"):
+            self.forget_probing_splits(kwargs["models"])
         t0 = time.time()
         workflows.model_specific_evaluation(self.loaders, **kwargs)
         workflows.cross_model_evaluation(**kwargs)
         return {"seconds": round(time.time() - t0, 1)}
+
+    def forget_probing_splits(self, models):
+        """Removes the saved split of the annotated windows into training, test and validation windows.
+
+        bacpipe saves the split (probing_dataframe.csv) the first time it probes a dataset and reloads it on every later
+        run, overwrite or not: generate_annotations_for_probing_task only checks that the file exists. A new main
+        label, new annotations or new shares would then never reach the probes. "Redo the evaluation" is bacpipe's
+        overwrite, so it removes the split and bacpipe makes it again (ADR 0013).
+        """
+        names = {Path(c.get("dataset_csv_path", "probing_dataframe.csv")).name
+                 for c in (self.kwargs.get("probe_configs") or {}).values()} or {"probing_dataframe.csv"}
+        removed = []
+        for model in models:
+            labels_path = Path(self._after[model]["paths"].labels_path)
+            for name in names:
+                for f in (labels_path / name, labels_path / f"{Path(name).stem}_only_annotated.csv"):
+                    if f.exists():
+                        f.unlink()
+                        removed.append(f"{model}/{f.name}")
+        if removed:
+            logger.info(f"Redo the evaluation: the probes' split of the annotated windows will be made again "
+                        f"({', '.join(removed)}).")
+        return removed

@@ -18,7 +18,7 @@ In the page:
 
 1. **Recordings.** Drop a folder, or choose it. The folder is the dataset and its sub-folders are kept. WAV, FLAC, OGG and MP3 are read. A file `annotations.csv` in the top folder is used as bacpipe uses it. As soon as it is chosen, the page shows its labels and how each species name matches the class names of each classifier (see Species names below).
 2. **Models.** Tick Perch 2.0, BirdNET+ V3.0 or both.
-3. **What to make.** The method for the map (UMAP, t-SNE, PCA, sparse PCA or none) and the evaluation tasks (clustering, probing), from bacpipe's `config.yaml`, and the benchmark of the classifier, which bacpipe offers as the Python function `benchmark()`.
+3. **Run settings.** The method for the map (UMAP, t-SNE, PCA, sparse PCA or none) and the evaluation tasks (clustering, probing), from bacpipe's `config.yaml`, and the benchmark of the classifier, which bacpipe offers as the Python function `benchmark()`.
 4. **Advanced settings** (optional, closed at first). The other options of `config.yaml` and every option of `settings.yaml`, in the same groups, with bacpipe's defaults. The **?** next to an option explains it. Options that cannot have an effect here are gathered in the last group, greyed, with the reason. Your choices are remembered, and can be saved as YAML.
 
 Then press **Run bacpipe**. The progress panel shows the stage of the run: getting the model, embedding the sound, drawing the map and evaluating. A stopped run carries on where it stopped. If bacpipe's evaluation stops with an error, the embeddings and maps are still shown, with the error in plain words. The results open in tabs:
