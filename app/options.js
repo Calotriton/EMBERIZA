@@ -41,7 +41,7 @@ export const SETTINGS_GROUPS = [
   { title: 'Your annotations', note: 'Put annotations.csv in the top folder of the recordings, with the columns audiofilename, start, end and label:species. More label: columns are allowed.', fields: [
     { key: 'annotations_filename', label: 'Annotations file', type: 'text', help: 'The name of the table of annotations in the top folder of the recordings.' },
     { key: 'label_column', label: 'Main label', type: 'text', help: 'Which label: column clustering and probing are scored against. "species" means the column label:species.' },
-    { key: 'only_embed_annotations', label: 'Embed only annotated sounds', type: 'bool', help: 'Make one embedding per annotation instead of windowing the whole recording. A short annotation is filled to a full window, a long one gives several embeddings.' },
+    { key: 'only_embed_annotations', label: 'Embed only annotated sounds', type: 'bool', help: 'Make one embedding per annotation instead of windowing the whole recording. A short annotation is filled to a full window. Of a long one, only the first window is used.' },
     { key: 'min_annotation_length', label: 'Shortest annotation used (s)', type: 'float', min: 0, help: 'Annotations shorter than this are left out of the ground truth.' },
   ] },
   { title: 'Labels from file names and folders', fields: [
@@ -53,7 +53,7 @@ export const SETTINGS_GROUPS = [
     { key: 'classifier_threshold', label: 'Keep confidence scores above', type: 'float', min: 0, max: 1, step: 0.05, help: 'Only scores above this are saved. A confidence score is not a probability, and what a value means differs between species.' },
     { key: 'max_labels_per_timestamp', label: 'Most species kept per window', type: 'int', min: 1, max: 1000, help: 'At most this many species are saved for one window, highest scores first.' },
     { key: 'save_raven_tables', label: 'Write Raven selection tables', type: 'bool', help: 'One table of predictions per recording, to open over the spectrogram in Raven.' },
-    { key: 'min_label_occurrences', label: 'Fewest sounds per label', type: 'int', min: 1, help: 'With "Filter rare labels" on, labels with fewer annotated sounds than this are treated as noise.' },
+    { key: 'min_label_occurrences', label: 'Fewest sounds per label', type: 'int', min: 1, help: 'With "Filter rare labels" on, only labels with more annotated sounds than this are kept. The others are treated as noise.' },
     { key: 'bool_filter_labels', label: 'Filter rare labels', type: 'bool', help: 'Leave labels with too few annotated sounds out of the ground truth.' },
   ] },
   { title: 'Probing', fields: [
@@ -87,11 +87,11 @@ export const SETTINGS_GROUPS = [
   { title: 'Maps and plots', fields: [
     { key: 'visualization_dimensions', label: 'Dimensions of the map', type: 'select', options: [{ value: 2, label: '2' }, { value: 3, label: '3' }], help: 'bacpipe makes UMAP maps in two or three dimensions. Its other methods always give two.' },
     { key: 'nr_predictions_to_display', label: 'Predictions shown per window', type: 'int', min: 0, max: 20, help: 'How many of the classifier\'s predictions are listed for the window you click.' },
-    { key: 'max_nr_categories', label: 'Most labels with their own colour', type: 'int', min: 2, max: 200, help: 'With more different labels than this, the map uses a colour scale instead of one colour per label.' },
+    { key: 'max_nr_categories', label: 'Most labels with their own colour', type: 'int', min: 2, max: 200, help: 'How many labels get a mark of their own on the map. When there are more, labels with an order, such as hours and files, go on a colour scale. Of names, the most common keep their marks and the others share one.' },
     { key: 'color_continuous', label: 'Colour scale of the map', type: 'select', options: ['Twilight', 'Viridis', 'Cividis', 'Portland', 'Electric', 'Hot', 'Jet', 'Rainbow'], help: 'Used when there are too many labels for single colours. Twilight is circular, which suits the time of day.' },
     { key: 'spec_colorscale', label: 'Colours of the spectrogram', type: 'select', options: ['Viridis', 'Cividis', 'Greys', 'Hot', 'Electric', 'Blackbody', 'Portland', 'Jet'], help: 'The colour scale of the spectrogram of the window you click.' },
-    { key: 'embed_fig_height', label: 'Height of the map (px)', type: 'int', min: 300, max: 1400, help: 'How tall the map is drawn.' },
-    { key: 'spectrogram_plot_height', label: 'Height of the spectrogram (px)', type: 'int', min: 300, max: 1200, help: 'How tall the spectrogram is drawn.' },
+    { key: 'embed_fig_height', label: 'Height of the map (px)', type: 'int', min: 300, max: 1400, help: "How tall the map is drawn. At bacpipe's own value the map fills the window. Any other value sets its height." },
+    { key: 'spectrogram_plot_height', label: 'Height of the spectrogram (px)', type: 'int', min: 300, max: 1200, help: "How tall the spectrogram is drawn. At bacpipe's own value it fits its panel. Any other value sets its height." },
     { key: 'heatmap_fig_height', label: 'Height of the heatmap (px)', type: 'int', min: 300, max: 1400, off: 'The heatmap grows with the number of species here.', help: 'How tall bacpipe draws the predictions heatmap.' },
     { key: 'accordion_width', label: 'Panel width (px)', type: 'int', off: NO_SERVER, help: 'The width of the panels of bacpipe\'s dashboard.' },
     { key: 'dashboard_port', label: 'Dashboard port', type: 'int', off: NO_SERVER, help: 'The port of bacpipe\'s dashboard server.' },

@@ -7,24 +7,24 @@ export const STEPS = [
   { title: 'Welcome to EMBERIZA',
     text: 'This short tour shows how a run works and where each part of it happens. It takes about a minute. Press Esc to leave it. You can take it again from About.' },
   { target: ['#engine'], title: 'The engine starts first',
-    text: 'On the first visit this tab downloads Python and bacpipe, about 28 MB. Later visits start from the copy the browser keeps. The dot turns green when the engine is ready.',
+    text: 'On the first visit this tab downloads Python and bacpipe, about 28 MB. Later visits start from the copy the browser keeps. The light turns green when the engine is ready.',
     where: 'In this browser tab' },
   { target: ['#card-recordings'], title: '1. Choose your recordings',
-    text: 'Drop a folder of recordings here, or choose one. The folder is your dataset and its sub-folders are kept. A file annotations.csv in the top folder adds your own labels.',
+    text: 'Choose a folder of recordings, or drop one anywhere on the page. The folder is your dataset and its sub-folders are kept. A file annotations.csv in the top folder adds your own labels.',
     where: 'Read from this computer. Never uploaded.' },
   { target: ['#card-models'], title: '2. Pick a model',
     text: 'Perch 2.0 listens to 5 second windows and BirdNET+ V3.0 to 3 second windows. Each turns a window of sound into a list of numbers, its embedding. Tick both to compare them.',
     where: 'Downloaded once, then run by your processor' },
-  { target: ['#card-make'], title: '3. Choose what to make',
+  { target: ['#card-make'], title: '3. Check the run settings',
     text: 'The map method puts windows that sound alike close together. Clustering groups the embeddings and scores the groups. Probing tests how well the embeddings tell your annotated labels apart, so it needs annotations.',
     where: "bacpipe's own Python code, in this tab" },
   { target: ['#advanced'], title: 'Advanced settings',
     text: "Every other option of bacpipe, with bacpipe's defaults. A first run does not need them. The ? next to an option explains it." },
   { target: ['.run-bar'], title: '4. Run',
-    text: 'Press Run bacpipe. A panel on the right shows each stage of the run. Stop keeps what is done, and the next run carries on from there. Keep the tab open while it runs.',
+    text: 'Press Run bacpipe. A panel shows each stage of the run, with a button to stop it. Stop keeps what is done, and the next run carries on from there. Keep the tab open while it runs.',
     where: 'Everything is computed on this computer' },
   { target: ['#results:not([hidden])', '#welcome:not([hidden])', '.main'], title: 'Your results',
-    text: 'The results open here, in tabs. Explore shows the map: click a point to hear it and see its spectrogram. You can also compare the models, see which species the model found, read the evaluation and download every file as one ZIP that bacpipe can open.',
+    text: 'The results open here, in tabs, and the form folds away to give them the room. Set up a run brings it back. Explore shows the map: click a point to hear it and see its spectrogram. You can also compare the models, see which species the model found, read the evaluation and download every file as one ZIP that bacpipe can open.',
     where: 'Kept in this browser until you delete them' },
   { target: ['#glossary-link', '#about-link'], title: 'Help: the Glossary and About',
     text: 'The Glossary explains how embeddings, maps, clustering, probing and the benchmark work, and every term the page uses. The ? buttons lead there too. About has a step by step guide, the credits and licences, and a button to take this tour again. Start anew, next to them, clears the page for a new analysis.' },
@@ -39,7 +39,7 @@ const find = (selectors = []) => selectors.map((s) => document.querySelector(s))
 
 let active = null;
 
-export function startTour(steps = STEPS) {
+export function startTour(steps = STEPS, after) {
   if (active) return;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const before = document.activeElement;
@@ -126,6 +126,7 @@ export function startTour(steps = STEPS) {
     root.classList.add('leaving');
     setTimeout(() => root.remove(), still ? 0 : 220);
     active = null;
+    after?.();
     before?.focus?.({ preventScroll: true });
   };
   const next = () => (index < steps.length - 1 ? show(index + 1) : end());

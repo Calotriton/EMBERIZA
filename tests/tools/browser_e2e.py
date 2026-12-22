@@ -84,7 +84,6 @@ def run_app():
             print("LOG TAIL:", page.locator("#log li").all_text_contents()[-12:])
             sys.exit(f"APP ERROR: {page.inner_text('#alert')}")
         print(f"run took {time.time() - t1:.0f} s")
-        page.wait_for_timeout(1000)                              # the tiles count up for 0.7 s (motion.js, countUp)
         print("stats:", page.inner_text("#stats").replace("\n", " "))
         print([t for t in page.locator("#log li").all_text_contents() if "runs on" in t or t.startswith("Done") or t.startswith("Timing")])
         page.wait_for_selector("#ex-plot .plot-container", timeout=120_000)
@@ -97,8 +96,9 @@ def run_app():
               "| facts:", page.inner_text("#seg-facts").replace(chr(10), " ")[:200])
         shot(page, "3-explore-window")
         for tab in ("compare", "predictions", "evaluation", "files", "about"):
-            if page.is_visible(f"#tab-{tab}"):
-                page.click(f"#tab-{tab}")
+            button = "#about-link" if tab == "about" else f"#tab-{tab}"
+            if page.is_visible(button):
+                page.click(button)
                 page.wait_for_timeout(2500)
                 shot(page, f"4-{tab}")
             if tab == "predictions" and page.is_visible("#tab-predictions"):
@@ -114,7 +114,7 @@ def run_app():
                 page.select_option("#pr-source", "builtin")
                 page.select_option("#pr-view", "species")
             if tab == "evaluation" and page.is_visible("#tab-evaluation"):
-                if page.locator('#ev-groups option[value="annotations"]:not([disabled])').count():
+                if page.is_visible("#ev-groups") and page.locator('#ev-groups option[value="annotations"]:not([disabled])').count():
                     page.select_option("#ev-groups", "annotations")
                     page.wait_for_timeout(1500)
                     shot(page, "4-evaluation-annotations")

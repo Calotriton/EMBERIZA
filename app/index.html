@@ -16,74 +16,84 @@
 <header class="top">
   <a class="brand" href="./" aria-label="EMBERIZA, start page">
     <img src="icons/logo.svg?v=98a252c5" alt="" width="40" height="40">
-    <span class="brand-text"><strong>EMBERIZA</strong><span>Embedding maps for bacpipe</span></span>
+    <span class="brand-text">
+      <svg class="px wordmark" viewBox="0 0 57 7" width="114" height="14" aria-hidden="true"><path data-art="wordmark" d="M0 0h5v1h-5zM7 0h2v1h-2zM12 0h2v1h-2zM16 0h5v1h-5zM24 0h5v1h-5zM31 0h5v1h-5zM39 0h2v1h-2zM43 0h6v1h-6zM52 0h4v1h-4zM0 1h2v1h-2zM7 1h3v1h-3zM11 1h3v1h-3zM16 1h2v1h-2zM20 1h2v1h-2zM24 1h2v1h-2zM31 1h2v1h-2zM35 1h2v1h-2zM39 1h2v1h-2zM47 1h2v1h-2zM51 1h2v1h-2zM55 1h2v1h-2zM0 2h2v1h-2zM7 2h7v1h-7zM16 2h2v1h-2zM20 2h2v1h-2zM24 2h2v1h-2zM31 2h2v1h-2zM35 2h2v1h-2zM39 2h2v1h-2zM46 2h2v1h-2zM51 2h2v1h-2zM55 2h2v1h-2zM0 3h4v1h-4zM7 3h2v1h-2zM10 3h1v1h-1zM12 3h2v1h-2zM16 3h5v1h-5zM24 3h4v1h-4zM31 3h5v1h-5zM39 3h2v1h-2zM45 3h2v1h-2zM51 3h6v1h-6zM0 4h2v1h-2zM7 4h2v1h-2zM12 4h2v1h-2zM16 4h2v1h-2zM20 4h2v1h-2zM24 4h2v1h-2zM31 4h2v1h-2zM34 4h2v1h-2zM39 4h2v1h-2zM44 4h2v1h-2zM51 4h2v1h-2zM55 4h2v1h-2zM0 5h2v1h-2zM7 5h2v1h-2zM12 5h2v1h-2zM16 5h2v1h-2zM20 5h2v1h-2zM24 5h2v1h-2zM31 5h2v1h-2zM35 5h2v1h-2zM39 5h2v1h-2zM43 5h2v1h-2zM51 5h2v1h-2zM55 5h2v1h-2zM0 6h5v1h-5zM7 6h2v1h-2zM12 6h2v1h-2zM16 6h5v1h-5zM24 6h5v1h-5zM31 6h2v1h-2zM35 6h2v1h-2zM39 6h2v1h-2zM43 6h6v1h-6zM51 6h2v1h-2zM55 6h2v1h-2z"/></svg>
+      <span>Embedding maps for bacpipe</span>
+    </span>
   </a>
-  <div id="engine" class="pill" role="status"><span class="dot" aria-hidden="true"></span><span id="engine-text">Starting</span></div>
+  <div id="engine" class="engine" role="status"><span class="light" aria-hidden="true"></span><span id="engine-text">Starting</span></div>
   <nav class="top-actions" aria-label="Page">
-    <button id="start-anew" class="button quiet-button small" type="button" hidden title="Close the results and forget the chosen recordings">Start anew</button>
-    <button id="glossary-link" class="quiet link-button" type="button" data-tab="glossary">Glossary</button>
-    <button id="about-link" class="quiet link-button" type="button" data-tab="about">About<span class="wide-only"> and guide</span></button>
-    <a class="quiet" href="https://github.com/bioacoustic-ai/bacpipe" target="_blank" rel="noopener">bacpipe</a>
+    <button id="start-anew" class="nav-button" type="button" hidden title="Close the results and forget the chosen recordings">Start anew</button>
+    <button id="glossary-link" class="nav-button" type="button" data-tab="glossary">Glossary</button>
+    <button id="about-link" class="nav-button" type="button" data-tab="about"><span>About<span class="wide-only"> and guide</span></span></button>
+    <a class="nav-button wide-only" href="https://github.com/bioacoustic-ai/bacpipe" target="_blank" rel="noopener">bacpipe</a>
     <button id="theme" class="icon-button" type="button" aria-label="Switch between dark and light" title="Dark or light">
-      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      <svg class="px in-dark" viewBox="0 0 9 9" width="18" height="18" aria-hidden="true"><path data-art="sun" d="M4 0h1v1h-1zM1 1h1v1h-1zM7 1h1v1h-1zM3 2h3v1h-3zM2 3h5v1h-5zM0 4h1v1h-1zM2 4h5v1h-5zM8 4h1v1h-1zM2 5h5v1h-5zM3 6h3v1h-3zM1 7h1v1h-1zM7 7h1v1h-1zM4 8h1v1h-1z"/></svg>
+      <svg class="px in-light" viewBox="0 0 9 9" width="18" height="18" aria-hidden="true"><path data-art="moon" d="M3 0h3v1h-3zM2 1h3v1h-3zM1 2h3v1h-3zM1 3h3v1h-3zM1 4h3v1h-3zM1 5h4v1h-4zM8 5h1v1h-1zM2 6h6v1h-6zM3 7h4v1h-4z"/></svg>
     </button>
   </nav>
+  <div class="load-line" aria-hidden="true"></div>
 </header>
 
-<div id="alert" class="alert" role="alert" hidden></div>
-
-<div class="layout">
-  <!-- ============================== left: what to run ============================== -->
-  <aside class="rail" aria-label="Run settings">
-    <section class="card" id="card-recordings">
-      <h2><span class="step">1</span>Recordings</h2>
-      <div id="drop" class="drop" tabindex="0" role="button" aria-describedby="drop-hint">
-        <p class="drop-title">Drop a folder of recordings</p>
-        <p id="drop-hint" class="hint">WAV, FLAC, OGG or MP3. The folder is the dataset. Sub-folders are kept. They stay on this computer.</p>
-        <div class="row">
-          <button id="pick-folder" type="button" class="button">Choose folder</button>
-          <button id="pick-files" type="button" class="button quiet-button">Choose files</button>
+<div class="layout" id="layout">
+  <!-- ============================== left: what to run. It folds away when results are open ============================== -->
+  <aside class="rail" id="rail" aria-label="Set up a run">
+    <div class="steps">
+      <section class="step" id="card-recordings">
+        <h2><span class="num">1</span>Recordings</h2>
+        <div id="drop" class="drop">
+          <p class="drop-title">Drop a folder of recordings</p>
+          <div class="row">
+            <button id="pick-folder" type="button" class="button">Choose folder</button>
+            <button id="pick-files" type="button" class="button quiet-button">Choose files</button>
+          </div>
+          <input id="folder-input" type="file" webkitdirectory multiple hidden aria-label="Folder of recordings">
+          <input id="files-input" type="file" multiple accept=".wav,.WAV,.flac,.ogg,.mp3,.MP3,.aif,.csv" hidden aria-label="Recordings">
         </div>
-        <input id="folder-input" type="file" webkitdirectory multiple hidden>
-        <input id="files-input" type="file" multiple accept=".wav,.WAV,.flac,.ogg,.mp3,.MP3,.aif,.csv" hidden>
-      </div>
-      <dl id="recordings-facts" class="facts" hidden></dl>
-      <div id="annotations-note" class="names-note" hidden></div>
-    </section>
+        <p id="drop-hint" class="hint">WAV, FLAC, OGG or MP3. The folder is the dataset and its sub-folders are kept. The recordings stay on this computer.</p>
+        <dl id="recordings-facts" class="facts" hidden></dl>
+        <div id="annotations-note" class="names-note" hidden></div>
+      </section>
 
-    <section class="card" id="card-models">
-      <h2><span class="step">2</span>Models</h2>
-      <div id="models" class="choices"></div>
-      <p class="hint">Each model downloads once and stays in this browser. <a href="#about" data-tab="about">Licences and terms</a></p>
-    </section>
+      <section class="step" id="card-models">
+        <h2><span class="num">2</span>Models</h2>
+        <div id="models" class="choices"></div>
+        <p class="hint">Each model downloads once and stays in this browser. <a href="#about" data-tab="about">Licences and terms</a></p>
+      </section>
 
-    <section class="card" id="card-make">
-      <h2><span class="step">3</span>Run settings <span class="file">config.yaml</span></h2>
-      <div id="config-form" class="form"></div>
-    </section>
+      <section class="step" id="card-make">
+        <h2><span class="num">3</span>Run settings <span class="file">config.yaml</span></h2>
+        <div id="config-form" class="form"></div>
+      </section>
 
-    <details class="card advanced" id="advanced">
-      <summary><span class="chev" aria-hidden="true"></span>Advanced settings <span id="advanced-count" class="count">optional</span></summary>
-      <div class="advanced-body">
-        <div id="advanced-config" class="form"></div>
-        <div id="settings-form"></div>
-        <div class="row spread">
-          <button id="reset-settings" type="button" class="link-button">Back to bacpipe's defaults</button>
-          <button id="export-settings" type="button" class="link-button">Save as YAML</button>
+      <details class="step advanced" id="advanced">
+        <summary>Advanced settings <span id="advanced-count" class="count">optional</span></summary>
+        <div class="advanced-body">
+          <div id="advanced-config" class="form"></div>
+          <div id="settings-form"></div>
+          <div class="row spread">
+            <button id="reset-settings" type="button" class="link-button">Back to bacpipe's defaults</button>
+            <button id="export-settings" type="button" class="link-button">Save as YAML</button>
+          </div>
         </div>
-      </div>
-    </details>
+      </details>
+    </div>
 
     <div class="run-bar">
       <button id="run" type="button" class="button primary" disabled>Run bacpipe</button>
-      <button id="stop" type="button" class="button danger" hidden>Stop</button>
       <p id="run-hint" class="hint">Choose recordings and at least one model.</p>
     </div>
   </aside>
 
   <!-- ============================== right: the work ============================== -->
   <main class="main">
-    <section id="progress" class="card progress" hidden aria-live="polite">
+    <div id="alert" class="alert" role="alert" hidden><p id="alert-text"></p>
+      <button id="alert-close" type="button" class="icon-button" aria-label="Close this message" title="Close this message"><svg class="px" viewBox="0 0 7 7" width="14" height="14" aria-hidden="true"><path data-art="close" d="M0 0h1v1h-1zM6 0h1v1h-1zM0 1h2v1h-2zM5 1h2v1h-2zM1 2h2v1h-2zM4 2h2v1h-2zM2 3h3v1h-3zM1 4h2v1h-2zM4 4h2v1h-2zM0 5h2v1h-2zM5 5h2v1h-2zM0 6h1v1h-1zM6 6h1v1h-1z"/></svg></button></div>
+    <section id="progress" class="card progress" aria-labelledby="progress-title" hidden>
+      <div class="row spread run-title">
+        <h2 id="progress-title" aria-live="polite">Working</h2>
+        <button id="stop" type="button" class="button danger" hidden>Stop</button>
+      </div>
       <ol id="stages" class="stages" hidden>
         <li data-stage="model">Get the model</li>
         <li data-stage="embed">Embed the sound</li>
@@ -91,178 +101,229 @@
         <li data-stage="evaluate">Evaluate</li>
       </ol>
       <canvas id="run-canvas" class="run-canvas" aria-hidden="true" hidden></canvas>
-      <div class="row spread"><strong id="progress-title">Working</strong><span id="progress-count" class="mono"></span></div>
-      <div class="bar"><div id="progress-bar"></div></div>
+      <div class="bar" id="progress-bar" role="progressbar" aria-labelledby="progress-title" aria-valuemin="0" aria-valuemax="100"><div></div></div>
+      <div class="row spread run-figures"><span id="progress-count" class="mono"></span><span id="progress-left" class="mono"></span></div>
       <p id="progress-detail" class="hint mono"></p>
+      <ol id="run-log" class="log mono" aria-hidden="true"></ol>
     </section>
 
     <section id="welcome" class="card welcome">
       <canvas id="constellation" aria-hidden="true"></canvas>
       <div class="welcome-text">
-        <p class="eyebrow">bacpipe in your browser</p>
         <h1>Turn your recordings into a map of sounds.</h1>
-        <p>EMBERIZA cuts your recordings into windows of a few seconds. A model, Perch 2.0 or BirdNET+, describes each window with a list of numbers, its <dfn title="A list of numbers a model computes for a sound. Similar sounds get similar numbers.">embedding</dfn>. Windows that sound alike end up close together on the map, and you can click any point to hear it.</p>
-        <ol class="quick">
-          <li>Choose a folder of recordings</li>
-          <li>Pick a model</li>
-          <li>Press <strong>Run bacpipe</strong></li>
-        </ol>
-        <p class="hint">Everything runs on this computer. There is nothing to install and your recordings are not uploaded.</p>
-        <div id="saved" hidden>
-          <h3>Saved in this browser</h3>
+        <p class="lead">EMBERIZA cuts your recordings into windows of a few seconds. A model, Perch 2.0 or BirdNET+, describes each window with a list of numbers, its <dfn title="A list of numbers a model computes for a sound. Similar sounds get similar numbers.">embedding</dfn>. Windows that sound alike end up close together on the map, and you can click any point to hear it.</p>
+        <div class="row">
+          <button id="hero-pick" type="button" class="button primary large">Choose a folder of recordings</button>
+          <button id="open-results" type="button" class="button quiet-button large">Open a bacpipe results folder</button>
+          <input id="results-input" type="file" webkitdirectory multiple hidden aria-label="bacpipe results folder">
+        </div>
+        <p class="hint">Everything runs on this computer. There is nothing to install and your recordings are not uploaded. New here? <button id="tour-start" type="button" class="link-button">Take the tour</button></p>
+        <div id="saved" class="saved" hidden>
+          <h2>Saved in this browser</h2>
           <ul id="saved-list" class="saved-list"></ul>
         </div>
-        <p class="row">
-          <button id="tour-start" type="button" class="button">Take the tour</button>
-          <button id="open-results" type="button" class="button quiet-button">Open a bacpipe results folder</button>
-          <input id="results-input" type="file" webkitdirectory multiple hidden>
-        </p>
-        <p class="hint">Made with <a href="https://github.com/bioacoustic-ai/bacpipe" target="_blank" rel="noopener">bacpipe</a> by Kather, Haupert, Ghani and Stowell (2026), <a href="https://doi.org/10.1111/2041-210X.70406" target="_blank" rel="noopener">Methods in Ecology and Evolution</a>. EMBERIZA is an independent interface and is not part of bacpipe.</p>
+        <p class="hint credit">Made with <a href="https://github.com/bioacoustic-ai/bacpipe" target="_blank" rel="noopener">bacpipe</a> by Kather, Haupert, Ghani and Stowell (2026), <a href="https://doi.org/10.1111/2041-210X.70406" target="_blank" rel="noopener">Methods in Ecology and Evolution</a>. EMBERIZA is an independent interface and is not part of bacpipe.</p>
       </div>
     </section>
 
-    <section id="results" hidden>
-      <div class="tabs" role="tablist" aria-label="Results">
-        <button role="tab" id="tab-explore" data-tab="explore" aria-selected="true">Explore</button>
-        <button role="tab" id="tab-compare" data-tab="compare" aria-selected="false">Compare models</button>
-        <button role="tab" id="tab-predictions" data-tab="predictions" aria-selected="false">Predictions</button>
-        <button role="tab" id="tab-evaluation" data-tab="evaluation" aria-selected="false">Evaluation</button>
-        <button role="tab" id="tab-files" data-tab="files" aria-selected="false">Files</button>
-        <button role="tab" id="tab-log" data-tab="log" aria-selected="false">Log</button>
-        <button role="tab" id="tab-about" data-tab="about" aria-selected="false">About</button>
+    <section id="results" aria-label="Results" hidden>
+      <div class="results-bar">
+        <button id="rail-toggle" type="button" class="button quiet-button" aria-expanded="false" aria-controls="rail">
+          <svg class="px" viewBox="0 0 9 7" width="18" height="14" aria-hidden="true"><path data-art="panel" d="M0 0h9v1h-9zM0 1h1v1h-1zM3 1h1v1h-1zM8 1h1v1h-1zM0 2h1v1h-1zM3 2h1v1h-1zM8 2h1v1h-1zM0 3h1v1h-1zM3 3h1v1h-1zM8 3h1v1h-1zM0 4h1v1h-1zM3 4h1v1h-1zM8 4h1v1h-1zM0 5h1v1h-1zM3 5h1v1h-1zM8 5h1v1h-1zM0 6h9v1h-9z"/></svg><span id="rail-toggle-text">Set up a run</span>
+        </button>
+        <div class="tabs" role="tablist" aria-label="Results">
+          <button role="tab" id="tab-explore" data-tab="explore" aria-selected="true">Explore</button>
+          <button role="tab" id="tab-compare" data-tab="compare" aria-selected="false">Compare models</button>
+          <button role="tab" id="tab-predictions" data-tab="predictions" aria-selected="false">Predictions</button>
+          <button role="tab" id="tab-evaluation" data-tab="evaluation" aria-selected="false">Evaluation</button>
+          <button role="tab" id="tab-files" data-tab="files" aria-selected="false">Files</button>
+          <button role="tab" id="tab-log" data-tab="log" aria-selected="false">Log</button>
+        </div>
+        <div id="stats" class="stats"></div>
       </div>
-
-      <div id="stats" class="stats"></div>
       <div id="failed" class="alert" hidden></div>
 
       <!-- Explore: one model -->
-      <div class="panel" id="panel-explore" role="tabpanel" aria-labelledby="tab-explore">
-        <div class="toolbar">
-          <label>Model <select id="ex-model"></select></label>
-          <label>Colour by <select id="ex-label"></select></label>
-          <label class="check" id="ex-annotated-wrap" hidden><input type="checkbox" id="ex-annotated"> Only annotated</label>
-          <label class="check"><input type="checkbox" id="ex-autoplay"> Play on click</label>
-          <button class="help" type="button" data-read="explore" aria-label="How to read the map">?</button>
-          <span class="grow"></span>
-          <button id="ex-save-selection" type="button" class="button quiet-button" disabled>Save selection</button>
-        </div>
-        <div class="explore">
-          <div class="plot-card card">
-            <div id="ex-plot" class="plot"></div>
-            <p class="hint">Each point is one window of sound. Click a point to hear it. Drag with the lasso to select several.</p>
+      <div class="panel explore" id="panel-explore" role="tabpanel" aria-labelledby="tab-explore">
+        <section class="card map-card" aria-label="Map">
+          <div class="toolbar">
+            <label>Model <select id="ex-model"></select></label>
+            <span id="ex-windows" class="hint"></span>
+            <label>Colour by <select id="ex-label"></select></label>
+            <label class="check" id="ex-annotated-wrap" hidden><input type="checkbox" id="ex-annotated"> Only annotated</label>
+            <button class="help" type="button" data-read="explore" aria-label="How to read the map">?</button>
+            <span class="grow"></span>
+            <fieldset class="segmented" id="ex-drag"><legend>Dragging on the map</legend>
+              <label><input type="radio" name="ex-drag" value="pan" checked><span>Move</span></label>
+              <label><input type="radio" name="ex-drag" value="lasso"><span>Select</span></label>
+            </fieldset>
           </div>
-          <div class="inspector card">
+          <div class="map-body">
+            <div id="ex-plot" class="plot"></div>
+            <div id="ex-legend" class="legend" role="group" aria-label="Labels on the map. Press some to pick them out" hidden></div>
+          </div>
+        </section>
+        <section class="card inspector" aria-label="Selected window">
+          <div class="row spread">
             <h3>Selected window</h3>
-            <p id="seg-empty" class="hint">Click a point in the map.</p>
-            <div id="seg" hidden>
-              <p id="seg-title" class="mono"></p>
-              <div id="seg-spec" class="spec"></div>
-              <audio id="seg-audio" controls></audio>
-              <dl id="seg-facts" class="facts tight"></dl>
+            <div class="row tight">
+              <button id="seg-previous" type="button" class="icon-button" aria-label="The window before" title="The window before" disabled><svg class="px" viewBox="0 0 4 7" width="8" height="14" aria-hidden="true"><path data-art="previous" d="M3 0h1v1h-1zM2 1h2v1h-2zM1 2h2v1h-2zM0 3h2v1h-2zM1 4h2v1h-2zM2 5h2v1h-2zM3 6h1v1h-1z"/></svg></button>
+              <button id="seg-next" type="button" class="icon-button" aria-label="The next window" title="The next window"><svg class="px" viewBox="0 0 4 7" width="8" height="14" aria-hidden="true"><path data-art="next" d="M0 0h1v1h-1zM0 1h2v1h-2zM1 2h2v1h-2zM2 3h2v1h-2zM1 4h2v1h-2zM0 5h2v1h-2zM0 6h1v1h-1z"/></svg></button>
             </div>
           </div>
-        </div>
+          <div id="ex-selection" class="selection" role="status" hidden>
+            <span id="ex-selected"></span>
+            <button id="ex-save-selection" type="button" class="button">Save as a table</button>
+            <button id="ex-clear-selection" type="button" class="link-button">Clear</button>
+          </div>
+          <div id="seg-empty" class="blank">
+            <span class="cursor" aria-hidden="true"></span>
+            <p>Click a point to hear its window and see its spectrogram.</p>
+            <p id="seg-how" class="hint"></p>
+          </div>
+          <div id="seg" hidden>
+            <p id="seg-title" class="mono"></p>
+            <button id="seg-choose" type="button" class="button primary" hidden>Choose the recordings</button>
+            <div id="seg-sound">
+              <div class="spec-box"><div id="seg-spec" class="spec"></div><span id="seg-playhead" class="playhead" aria-hidden="true" hidden></span></div>
+              <audio id="seg-audio" controls></audio>
+              <label class="check"><input type="checkbox" id="ex-autoplay"> Play on click</label>
+            </div>
+            <dl id="seg-facts" class="facts"></dl>
+          </div>
+        </section>
       </div>
 
       <!-- Compare: all models side by side -->
-      <div class="panel" id="panel-compare" role="tabpanel" aria-labelledby="tab-compare" hidden>
-        <div class="toolbar">
-          <label>Colour by <select id="cmp-label"></select></label>
-          <label class="check" id="cmp-annotated-wrap" hidden><input type="checkbox" id="cmp-annotated"> Only annotated</label>
-          <button class="help" type="button" data-read="compare" aria-label="How to compare models">?</button>
+      <div class="panel compare" id="panel-compare" role="tabpanel" aria-labelledby="tab-compare" hidden>
+        <div class="card bar-card">
+          <div class="toolbar">
+            <label>Colour by <select id="cmp-label"></select></label>
+            <label class="check" id="cmp-annotated-wrap" hidden><input type="checkbox" id="cmp-annotated"> Only annotated</label>
+            <button class="help" type="button" data-read="compare" aria-label="How to compare models">?</button>
+            <span class="hint">Draw round points in one map to find the same sounds in the other.</span>
+            <span class="grow"></span>
+            <fieldset class="segmented" id="cmp-drag"><legend>Dragging on the maps</legend>
+              <label><input type="radio" name="cmp-drag" value="pan"><span>Move</span></label>
+              <label><input type="radio" name="cmp-drag" value="lasso" checked><span>Select</span></label>
+            </fieldset>
+          </div>
+          <div id="cmp-legend" class="legend strip" role="group" aria-label="Labels on the maps. Press some to pick them out" hidden></div>
         </div>
         <div id="cmp-grid" class="grid-2"></div>
-        <p class="hint">The same windows in each model's map. Select points in one map to find them in the others.</p>
       </div>
 
       <!-- Predictions of the model's own classifier -->
       <div class="panel" id="panel-predictions" role="tabpanel" aria-labelledby="tab-predictions" hidden>
-        <div class="toolbar">
-          <label>Model <select id="pr-model"></select></label>
-          <label>Classifier <select id="pr-source"><option value="builtin">built-in classifier</option><option value="probe">linear probe (your classes)</option></select></label>
-          <label>Show <select id="pr-view"><option value="species">species by time</option><option value="activity">activity of one species</option></select></label>
-          <label class="pr-species-only">Group by <select id="pr-by"><option value="file">recording</option><option value="hour">hour of day</option><option value="day" selected>day</option><option value="week">week</option><option value="month">month</option></select></label>
-          <label class="pr-species-only">Species shown <input id="pr-top" type="number" min="1" max="200" step="1" value="25" class="short"></label>
-          <label class="pr-activity-only" hidden>Species <select id="pr-species"></select></label>
-          <label class="pr-activity-only" hidden>Rows <select id="pr-rows"><option value="day">days</option><option value="week">weeks</option><option value="month">months</option></select></label>
-          <label>Confidence score from <input id="pr-threshold" type="number" min="0" max="1" step="0.05" class="short"></label>
-          <button class="help" type="button" data-read="predictions" aria-label="How to read the predictions">?</button>
-        </div>
-        <div class="card"><div id="pr-plot" class="plot tall"></div><p id="pr-note" class="hint"></p></div>
+        <section class="card">
+          <div class="toolbar">
+            <label>Model <select id="pr-model"></select></label>
+            <label>Classifier <select id="pr-source"><option value="builtin">built-in classifier</option><option value="probe">linear probe (your classes)</option></select></label>
+            <label>Show <select id="pr-view"><option value="species">species by time</option><option value="activity">activity of one species</option></select></label>
+            <button class="help" type="button" data-read="predictions" aria-label="How to read the predictions">?</button>
+            <span class="rule" aria-hidden="true"></span>
+            <label class="pr-species-only">Group by <select id="pr-by"><option value="file">recording</option><option value="hour">hour of day</option><option value="day" selected>day</option><option value="week">week</option><option value="month">month</option></select></label>
+            <label class="pr-species-only">Species shown <input id="pr-top" type="number" min="1" max="200" step="1" value="25" class="short"></label>
+            <label class="pr-activity-only" hidden>Species <select id="pr-species"></select></label>
+            <label class="pr-activity-only" hidden>Rows <select id="pr-rows"><option value="day">days</option><option value="week">weeks</option><option value="month">months</option></select></label>
+            <label>Confidence score from <input id="pr-threshold" type="number" min="0" max="1" step="0.05" class="short"></label>
+          </div>
+          <div class="padded"><div id="pr-plot" class="plot"></div><p id="pr-note" class="hint"></p></div>
+        </section>
       </div>
 
-      <!-- Evaluation: clustering, probing and the benchmark -->
+      <!-- Evaluation: the main scores, then clustering, probing and the benchmark -->
       <div class="panel" id="panel-evaluation" role="tabpanel" aria-labelledby="tab-evaluation" hidden>
-        <div class="grid-2">
-          <div class="card"><h3>Clustering <button class="help" type="button" data-read="clustering" aria-label="How to read the clustering scores">?</button></h3>
+        <section class="card board" id="ev-board-card" aria-labelledby="ev-board-title" hidden>
+          <h3 id="ev-board-title">Main scores</h3>
+          <div class="scroll-x"><table id="ev-board"><thead></thead><tbody></tbody></table></div>
+        </section>
+        <div class="eval">
+          <section class="card"><h3>Clustering <button class="help" type="button" data-read="clustering" aria-label="How to read the clustering scores">?</button></h3>
             <div class="toolbar"><label>Groups <select id="ev-groups"><option value="kmeans">k-means clusters</option><option value="annotations">your annotations</option></select></label>
               <label>Score <select id="ev-metric"><option value="AMI">adjusted mutual information</option><option value="ARI">adjusted Rand index</option></select></label>
               <label class="check" id="ev-annotated-wrap" hidden><input type="checkbox" id="ev-annotated"> Only annotated windows</label></div>
-            <div id="ev-clust-plot" class="plot"></div><div id="ev-clust-note" class="hint"></div></div>
-          <div class="card"><h3>Probing <button class="help" type="button" data-read="probing" aria-label="How to read the probing scores">?</button></h3>
+            <p class="keys"></p><div id="ev-clust-plot" class="plot"></div><div id="ev-clust-note" class="hint note"></div></section>
+          <section class="card"><h3>Probing <button class="help" type="button" data-read="probing" aria-label="How to read the probing scores">?</button></h3>
             <div class="toolbar"><label>Probe <select id="ev-probe"><option value="linear">linear</option><option value="knn">kNN</option></select></label></div>
-            <div id="ev-probe-plot" class="plot"></div><div id="ev-probe-note" class="hint"></div></div>
-        </div>
-        <div class="card bench" id="bench-card">
-          <div class="row spread">
+            <p class="keys"></p><div id="ev-probe-plot" class="plot"></div><div id="ev-probe-note" class="hint note"></div></section>
+          <section class="card bench" id="bench-card">
             <h3>Benchmark of the built-in classifier <button class="help" type="button" data-read="benchmark" aria-label="How to read the benchmark">?</button></h3>
-            <div class="row"><button id="bench-names" type="button" class="link-button" hidden>Species names</button><button id="bench-run" type="button" class="button">Run the benchmark</button></div>
-          </div>
-          <div class="toolbar"><label>Score <select id="bench-metric"><option value="f1-score">F1</option><option value="precision">precision</option><option value="recall">recall</option><option value="ap">average precision</option></select></label></div>
-          <div id="bench-plot" class="plot short"></div>
-          <div id="bench-note" class="hint"></div>
+            <div class="toolbar"><label>Score <select id="bench-metric"><option value="f1-score">F1</option><option value="precision">precision</option><option value="recall">recall</option><option value="ap">average precision</option></select></label>
+              <button id="bench-names" type="button" class="link-button" hidden>Species names</button><button id="bench-run" type="button" class="button">Run the benchmark</button></div>
+            <p class="keys"></p><div id="bench-plot" class="plot"></div>
+            <div id="bench-note" class="hint note"></div>
+          </section>
         </div>
       </div>
 
       <!-- Files -->
       <div class="panel" id="panel-files" role="tabpanel" aria-labelledby="tab-files" hidden>
-        <div class="card">
+        <section class="card padded">
           <div class="row spread">
-            <div><h3>bacpipe's result files <button class="help" type="button" data-read="files" aria-label="What is in the results">?</button></h3><p class="hint" id="files-note"></p></div>
-            <div class="row"><button id="download" type="button" class="button primary">Download ZIP</button><button id="delete-results" type="button" class="button quiet-button">Delete from this browser</button></div>
+            <h3>bacpipe's result files <button class="help" type="button" data-read="files" aria-label="What is in the results">?</button></h3>
+            <div class="row"><button id="delete-results" type="button" class="button quiet-button">Delete from this browser</button><button id="download" type="button" class="button primary">Download ZIP</button></div>
           </div>
-          <div class="table-box"><table id="files-table"><thead><tr><th>File</th><th class="num">Size</th></tr></thead><tbody></tbody></table></div>
-        </div>
+          <p class="hint" id="files-note"></p>
+          <div id="files-tree" class="tree"></div>
+        </section>
       </div>
 
       <!-- Log -->
       <div class="panel" id="panel-log" role="tabpanel" aria-labelledby="tab-log" hidden>
-        <div class="card"><h3>bacpipe's log</h3><ol id="log" class="log mono"></ol></div>
+        <section class="card padded"><h3>bacpipe's log</h3><ol id="log" class="log mono"></ol></section>
       </div>
     </section>
 
     <!-- About is reachable before any results exist -->
-    <section class="panel card about" id="panel-about" role="tabpanel" aria-labelledby="tab-about" hidden>
+    <section class="panel card reading" id="panel-about" aria-labelledby="about-title" hidden>
       <div class="row spread">
-        <h2>About EMBERIZA</h2>
+        <h2 id="about-title">About EMBERIZA</h2>
         <div class="row">
-          <button id="tour-again" type="button" class="button primary">Take the tour again</button>
+          <button id="tour-again" type="button" class="button">Take the tour again</button>
           <button id="about-back" type="button" class="button quiet-button">Back</button>
         </div>
       </div>
-      <p><strong>E</strong>mbedding <strong>M</strong>aps for <strong>B</strong>acpipe: <strong>E</strong>xplore <strong>R</strong>ecordings <strong>I</strong>n a <strong>Z</strong>ero-install <strong>A</strong>pp. <em>Emberiza</em> is the genus of the buntings.</p>
+      <nav class="contents" aria-label="On this page">
+        <a href="#about-before">Before a run</a><a href="#about-results">Reading the results</a><a href="#about-after">Afterwards</a>
+        <a href="#about-where">What runs where</a><a href="#about-missing">Not available here</a><a href="#about-credits">Credits and licences</a>
+      </nav>
+      <div class="prose">
+        <p><strong>E</strong>mbedding <strong>M</strong>aps for <strong>B</strong>acpipe: <strong>E</strong>xplore <strong>R</strong>ecordings <strong>I</strong>n a <strong>Z</strong>ero-install <strong>A</strong>pp. <em>Emberiza</em> is the genus of the buntings.</p>
 
-      <h3>How to use it, step by step</h3>
-      <ol class="guide">
-        <li><strong>Wait for the engine.</strong> The label at the top of the page says Starting while this tab downloads Python and bacpipe, about 28 MB on the first visit. It says Ready, with a green dot, when you can run.</li>
-        <li><strong>Choose your recordings.</strong> Drop a folder on box 1, or press Choose folder. WAV, FLAC, OGG and MP3 files are read. The folder becomes the dataset, and its sub-folders are kept as a label. To add your own labels, put a file <span class="mono">annotations.csv</span> in the top folder, with the columns <span class="mono">audiofilename</span>, <span class="mono">start</span>, <span class="mono">end</span> and <span class="mono">label:species</span>.</li>
-        <li><strong>Pick a model.</strong> Perch 2.0 listens to 5 second windows and BirdNET+ V3.0 to 3 second windows. Each model downloads once, 413 MB or 542 MB, and the browser keeps it. Tick both to compare them.</li>
-        <li><strong>Choose what to make.</strong> The map method decides how the embeddings are drawn on a flat map. UMAP is bacpipe's default. PCA gives the same map every time. Tick clustering to group the embeddings with k-means and score the groups against every label. Tick probing to test how well the embeddings tell your annotated labels apart. Tick benchmark to compare the model's own classifier with your annotations. Probing and the benchmark need <span class="mono">annotations.csv</span>.</li>
-        <li><strong>Open the advanced settings only if you need them.</strong> They hold every other option of bacpipe, with bacpipe's defaults. The ? next to an option explains it. Save as YAML writes your choices in bacpipe's own format.</li>
-        <li><strong>Press Run bacpipe.</strong> The progress panel shows each stage: getting the model, embedding the sound, drawing the map and evaluating. Keep the tab open. Stop keeps what is done, and the next run carries on from there.</li>
-        <li><strong>Explore the map.</strong> Each point is one window of sound. Colour the points by time of day, date, folder, recording, the species the model's own classifier found, your annotations or the clusters. Click a point to hear it and see its spectrogram. Draw a lasso round several points and save them as a table.</li>
-        <li><strong>Compare the models.</strong> With two models, their maps are side by side. The points you select in one map are shown in the other.</li>
-        <li><strong>See what the model found.</strong> Predictions shows the species the model's own classifier detected, by recording, hour, day, week or month, or the activity of one species by date and hour of day. With probing done, the trained linear probe can classify every window into your own classes too. Raise the confidence score to keep only the surer detections. A detection is not proof that the species was there.</li>
-        <li><strong>Read the evaluation.</strong> Clustering shows how well the k-means clusters, or your annotations, match each label, from 0 for chance to 1 for the same grouping. Probing shows the accuracy for each annotated class. The benchmark compares the model's own classifier with your annotations. The ? of each part explains how to read it.</li>
-        <li><strong>Check the species names.</strong> The benchmark compares by name, and the two models name species differently: Perch 2.0 by scientific name, BirdNET+ V3.0 by English common name. Step 1 shows how each of your labels matches each model, as soon as annotations.csv is chosen.</li>
-        <li><strong>Take the results with you.</strong> Files lists everything bacpipe wrote. Download ZIP gives one file in bacpipe's own folder layout, which bacpipe can open with <span class="mono">already_computed: True</span>. Log shows bacpipe's own messages.</li>
-        <li><strong>Come back later, or start anew.</strong> Results stay in this browser and are listed on the start page under Saved in this browser. Open a bacpipe results folder loads results that bacpipe made on another computer. Start anew, at the top of the page, closes everything to begin a new analysis.</li>
-        <li><strong>Look up a word.</strong> The Glossary explains how embeddings, maps, clustering, probing and the benchmark work, and every term the page uses.</li>
-      </ol>
+        <section id="about-before">
+          <h3>Before a run</h3>
+          <ol class="guide">
+            <li><strong>Wait for the engine.</strong> The label at the top of the page says what this tab is loading: Python and bacpipe, about 28 MB on the first visit. It says Ready, with a green light, when you can run.</li>
+            <li><strong>Choose your recordings.</strong> Drop a folder anywhere on the page, or press Choose folder. WAV, FLAC, OGG and MP3 files are read. The folder becomes the dataset, and its sub-folders are kept as a label. To add your own labels, put a file <span class="mono">annotations.csv</span> in the top folder, with the columns <span class="mono">audiofilename</span>, <span class="mono">start</span>, <span class="mono">end</span> and <span class="mono">label:species</span>.</li>
+            <li><strong>Pick a model.</strong> Perch 2.0 listens to 5 second windows and BirdNET+ V3.0 to 3 second windows. Each model downloads once, 413 MB or 542 MB, and the browser keeps it. Tick both to compare them.</li>
+            <li><strong>Check the run settings.</strong> The map method decides how the embeddings are drawn on a flat map. UMAP is bacpipe's default. PCA gives the same map every time. Tick clustering to group the embeddings with k-means and score the groups against every label. Tick probing to test how well the embeddings tell your annotated labels apart. Tick benchmark to compare the model's own classifier with your annotations. Probing and the benchmark need <span class="mono">annotations.csv</span>.</li>
+            <li><strong>Open the advanced settings only if you need them.</strong> They hold every other option of bacpipe, with bacpipe's defaults. The ? next to an option explains it. Save as YAML writes your choices in bacpipe's own format.</li>
+            <li><strong>Press Run bacpipe.</strong> The progress panel shows each stage: getting the model, embedding the sound, drawing the map and evaluating. Keep the tab open. Stop keeps what is done, and the next run carries on from there. When the results open, the form folds away to give them the room. Set up a run, above the results, brings it back.</li>
+          </ol>
+        </section>
+        <section id="about-results">
+          <h3>Reading the results</h3>
+          <ol class="guide" start="7" style="--from: 6">
+            <li><strong>Explore the map.</strong> Each point is one window of sound. Colour the points by time of day, date, folder, recording, the species the model's own classifier found, your annotations or the clusters. Click a point to hear it and see its spectrogram, then step to the window before or after it. Press labels in the list to pick them out on the map. Press Select to draw round several points and save them as a table.</li>
+            <li><strong>Compare the models.</strong> With two models, their maps are side by side. The points you select in one map are shown in the other.</li>
+            <li><strong>See what the model found.</strong> Predictions shows the species the model's own classifier detected, by recording, hour, day, week or month, or the activity of one species by date and hour of day. With probing done, the trained linear probe can classify every window into your own classes too. Raise the confidence score to keep only the surer detections. A detection is not proof that the species was there.</li>
+            <li><strong>Read the evaluation.</strong> The table at the top puts the main scores of the models side by side. Clustering shows how well the k-means clusters, or your annotations, match each label, from 0 for chance to 1 for the same grouping. Probing shows the accuracy for each annotated class. The benchmark compares the model's own classifier with your annotations. The ? of each part explains how to read it.</li>
+            <li><strong>Check the species names.</strong> The benchmark compares by name, and the two models name species differently: Perch 2.0 by scientific name, BirdNET+ V3.0 by English common name. Step 1 shows how each of your labels matches each model, as soon as annotations.csv is chosen.</li>
+          </ol>
+        </section>
+        <section id="about-after">
+          <h3>Afterwards</h3>
+          <ol class="guide" start="12" style="--from: 11">
+            <li><strong>Take the results with you.</strong> Files lists everything bacpipe wrote. Download ZIP gives one file in bacpipe's own folder layout, which bacpipe can open with <span class="mono">already_computed: True</span>. Log shows bacpipe's own messages.</li>
+            <li><strong>Come back later, or start anew.</strong> Results stay in this browser and are listed on the start page under Saved in this browser. Open a bacpipe results folder loads results that bacpipe made on another computer. Start anew, at the top of the page, closes everything to begin a new analysis.</li>
+            <li><strong>Look up a word.</strong> The Glossary explains how embeddings, maps, clustering, probing and the benchmark work, and every term the page uses.</li>
+          </ol>
+        </section>
 
-      <h3>What runs where</h3>
-      <div class="table-box flat">
-        <table class="where">
+        <section id="about-where">
+          <h3>What runs where</h3>
+          <table class="where">
           <tbody>
             <tr><th scope="row">Your recordings</th><td>Read from this computer by this tab. They are never uploaded.</td></tr>
             <tr><th scope="row">bacpipe</th><td>Its Python code, <span id="about-bacpipe" class="mono"></span>, unchanged, runs in this tab with <a href="https://pyodide.org" target="_blank" rel="noopener">Pyodide</a>.</td></tr>
@@ -272,43 +333,57 @@
             <tr><th scope="row">Results</th><td>Kept in this browser until you delete them, and in the ZIP you download.</td></tr>
           </tbody>
         </table>
-      </div>
+        </section>
 
-      <h3>Not available here</h3>
+        <section id="about-missing">
+          <h3>Not available here</h3>
       <ul>
         <li>bacpipe's other 25 models. They need PyTorch or TensorFlow.</li>
         <li>Recordings longer than the browser's memory allows. A whole recording is read at once, as bacpipe does.</li>
         <li>The silhouette score. bacpipe 1.3.5 stops with an error when it is switched on.</li>
       </ul>
-      <h3>Credits and licences</h3>
-      <ul id="credits">
+        </section>
+
+        <section id="about-credits">
+          <h3>Credits and licences</h3>
+          <ul id="credits">
         <li><strong>bacpipe</strong> by Vincent S. Kather, Sylvain Haupert, Burooj Ghani and Dan Stowell. Apache 2.0 licence. Cite: Kather et al. (2026), <em>Methods in Ecology and Evolution</em>, <a href="https://doi.org/10.1111/2041-210X.70406" target="_blank" rel="noopener">doi:10.1111/2041-210X.70406</a>.</li>
         <li><strong>Perch 2.0</strong> © Google, Apache 2.0 licence. Cite: van Merriënboer et al. (2025), <a href="https://arxiv.org/abs/2508.04665" target="_blank" rel="noopener">arXiv:2508.04665</a>. ONNX conversion by Justin Chu.</li>
         <li><strong>BirdNET+ V3.0 developer preview</strong> by the BirdNET team (Lasseck, Eibl, Klinck, Kahl), <a href="https://doi.org/10.5281/zenodo.20703646" target="_blank" rel="noopener">doi:10.5281/zenodo.20703646</a>. The model is under CC BY-SA 4.0 with terms of use: it must not be used for poaching or to help capture, harm or trade wildlife illegally, nor for any military purpose. Powered by BirdNET.</li>
         <li><strong>UMAP</strong> after umap-learn by Leland McInnes and contributors, BSD 3-Clause. Cite: McInnes, Healy and Melville (2018), <a href="https://arxiv.org/abs/1802.03426" target="_blank" rel="noopener">arXiv:1802.03426</a>.</li>
         <li>Built on Pyodide (MPL 2.0), ONNX Runtime Web (MIT), scikit-learn, SciPy, NumPy and pandas (BSD), libsndfile (LGPL) and soxr (LGPL), Plotly.js (MIT), fflate (MIT) and coi-serviceworker (MIT).</li>
       </ul>
-      <p class="hint">EMBERIZA is not affiliated with bacpipe's authors, Google or the BirdNET team. It is released under the Apache 2.0 licence. Its code, decisions and the comparison with bacpipe are on <a href="https://github.com/Calotriton/EMBERIZA" target="_blank" rel="noopener">GitHub</a>.</p>
-      <p class="hint mono" id="about-versions"></p>
+          <p class="hint">EMBERIZA is not affiliated with bacpipe's authors, Google or the BirdNET team. It is released under the Apache 2.0 licence. Its code, decisions and the comparison with bacpipe are on <a href="https://github.com/Calotriton/EMBERIZA" target="_blank" rel="noopener">GitHub</a>.</p>
+          <p class="hint mono" id="about-versions"></p>
+        </section>
+      </div>
     </section>
 
     <!-- The glossary: how each part works, and every technical word of the page -->
-    <section class="panel card about glossary" id="panel-glossary" role="tabpanel" aria-labelledby="glossary-link" hidden>
+    <section class="panel card reading glossary" id="panel-glossary" aria-labelledby="glossary-title" hidden>
       <div class="row spread">
-        <h2>Glossary</h2>
+        <h2 id="glossary-title">Glossary</h2>
         <div class="row">
           <input id="glossary-filter" type="search" placeholder="Find a term" aria-label="Find a term">
           <button id="glossary-back" type="button" class="button quiet-button">Back</button>
         </div>
       </div>
-      <p class="hint">How each part of the analysis works, then the words the page uses, A to Z. The ? buttons of the page lead here. Written after the bacpipe paper and bacpipe's code.</p>
-      <h3>How it works</h3>
-      <div id="glossary-guides" class="guides"></div>
-      <h3>Terms, A to Z</h3>
-      <dl id="glossary-terms" class="terms"></dl>
+      <div class="prose">
+        <p>How each part of the analysis works, then the words the page uses, A to Z. The ? buttons of the page lead here. Written after the bacpipe paper and bacpipe's code.</p>
+        <section>
+          <h3>How it works</h3>
+          <div id="glossary-guides" class="guides"></div>
+        </section>
+        <section>
+          <h3>Terms, A to Z</h3>
+          <dl id="glossary-terms" class="terms"></dl>
+        </section>
+      </div>
     </section>
   </main>
 </div>
+
+<div id="drop-anywhere" class="drop-anywhere" aria-hidden="true" hidden><p>Drop the folder to use it as the dataset</p></div>
 
 <dialog id="ask">
   <form method="dialog">
@@ -326,6 +401,6 @@
   </form>
 </dialog>
 <dialog id="help-dialog"><form method="dialog"><h3 id="help-title"></h3><div id="help-text" class="help-text"></div><p id="help-terms" class="help-terms" hidden></p><div class="row end"><button class="button">Close</button></div></form></dialog>
-<dialog id="names-dialog" class="wide"><form method="dialog"><h3>Species names <button class="help" type="button" data-read="names" aria-label="How the names are matched">?</button></h3><p id="names-intro" class="hint"></p><div class="table-box flat"><table id="names-table"><thead></thead><tbody></tbody></table></div><div class="row end"><button class="button">Close</button></div></form></dialog>
+<dialog id="names-dialog" class="wide"><form method="dialog"><h3>Species names <button class="help" type="button" data-read="names" aria-label="How the names are matched">?</button></h3><p id="names-intro" class="hint"></p><div class="scroll-x"><table id="names-table"><thead></thead><tbody></tbody></table></div><div class="row end"><button class="button">Close</button></div></form></dialog>
 </body>
 </html>

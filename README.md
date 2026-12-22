@@ -16,18 +16,18 @@ On the first visit a short tour points at each part of the page and says where i
 
 In the page:
 
-1. **Recordings.** Drop a folder, or choose it. The folder is the dataset and its sub-folders are kept. WAV, FLAC, OGG and MP3 are read. A file `annotations.csv` in the top folder is used as bacpipe uses it. As soon as it is chosen, the page shows its labels and how each species name matches the class names of each classifier (see Species names below).
+1. **Recordings.** Drop a folder anywhere on the page, or choose it. The folder is the dataset and its sub-folders are kept. WAV, FLAC, OGG and MP3 are read. A file `annotations.csv` in the top folder is used as bacpipe uses it. As soon as it is chosen, the page shows its labels and how each species name matches the class names of each classifier (see Species names below).
 2. **Models.** Tick Perch 2.0, BirdNET+ V3.0 or both.
 3. **Run settings.** The method for the map (UMAP, t-SNE, PCA, sparse PCA or none) and the evaluation tasks (clustering, probing), from bacpipe's `config.yaml`, and the benchmark of the classifier, which bacpipe offers as the Python function `benchmark()`.
 4. **Advanced settings** (optional, closed at first). The other options of `config.yaml` and every option of `settings.yaml`, in the same groups, with bacpipe's defaults. The **?** next to an option explains it. Options that cannot have an effect here are gathered in the last group, greyed, with the reason. Your choices are remembered, and can be saved as YAML.
 
-Then press **Run bacpipe**. The progress panel shows the stage of the run: getting the model, embedding the sound, drawing the map and evaluating. A stopped run carries on where it stopped. If bacpipe's evaluation stops with an error, the embeddings and maps are still shown, with the error in plain words. The results open in tabs:
+Then press **Run bacpipe**. The progress panel shows the stage of the run: getting the model, embedding the sound, drawing the map and evaluating. A stopped run carries on where it stopped. If bacpipe's evaluation stops with an error, the embeddings and maps are still shown, with the error in plain words. The results open in tabs, and the form folds away to give them the room. **Set up a run**, above the results, brings it back.
 
-- **Explore:** the map of one model's embeddings, coloured by any label bacpipe makes (time of day, date, folder, recording, the model's own classifier, your annotations, the clusters). Click a point to hear that window and see its spectrogram. Select points with the lasso to save them as a table.
+- **Explore:** the map of one model's embeddings, coloured by any label bacpipe makes (time of day, date, folder, recording, the model's own classifier, your annotations, the clusters). Click a point to hear that window and see its spectrogram, and step to the window before or after it. Press labels in the legend to pick them out. Press **Select** to draw round several points and save them as a table.
 - **Compare models:** the maps of both models side by side. A selection in one map is shown in the other.
 - **Predictions:** what the model's own classifier found, by recording, hour, day, week or month, or the activity of one species by date and hour of day, as in bacpipe's dashboard. After probing, the trained linear probe can classify every window into your annotated classes and be shown the same way.
-- **Evaluation:** the clustering scores of the k-means clusters, or of your annotations, against each label, the accuracy of the probes per class, and the benchmark of each classifier against your annotations (precision, recall, F1, mAP).
-- **Files:** every file bacpipe wrote, and one ZIP of them.
+- **Evaluation:** the main scores of the models side by side. Then the clustering scores of the k-means clusters, or of your annotations, against each label, the accuracy of the probes per class, and the benchmark of each classifier against your annotations (precision, recall, F1, mAP).
+- **Files:** the folders and files bacpipe wrote, and one ZIP of them.
 - **Log:** bacpipe's own log.
 
 Each tab has a **?** that says how to read it, after the bacpipe paper.
@@ -100,7 +100,8 @@ With recordings in sub-folders, bacpipe 1.3.5 on Windows puts the "default class
 - **Updating bacpipe:** `tools/vendor_bacpipe.py <clone of bacpipe> [commit]`, then `tools/make_manifest.py`, then the tests.
 - **Versions in addresses:** the page loads its own files as `app.js?v=dev` and so on. When the site is published, the workflow runs `tools/stamp.py`, which turns "dev" into the commit, so that a browser cannot mix the files of two versions from its cache. A new file the page loads by address needs `?v=dev` too (`tests/test_stamps.py` checks it).
 - **The page's code:** `app/app.js` collects the choices and draws the results, `app/options.js` holds every bacpipe option, `app/glossary.js` the glossary and the help on reading results, `app/tour.js` is the first-visit tour and `app/motion.js` draws the moving pictures. Motion stops for visitors who ask for reduced motion. `app/py/emberiza/names.py` matches species names, and `views.py` holds the benchmark and the probe's predictions.
-- **The logo:** a male reed bunting in pixel art. Its pixels are text maps in `tools/make_logo.py`, which writes `app/icons/logo.svg` and `app/icons/favicon.svg`.
+- **The logo:** a male reed bunting in pixel art. Its pixels are text maps in `tools/make_logo.py`, which writes `app/icons/logo.svg` and `app/icons/favicon.svg`. The same tool writes the pixel name and the small marks of the buttons into `app/index.html`.
+- **Colours:** every colour is a token at the top of `app/style.css`, once for the dark theme and once for the light one. The chart colours were chosen by measurement, so that colour-blind readers can tell them apart ([ADR 0014](docs/decisions/0014-pixels-and-room-for-the-map.md)), and `tests/test_colours.py` checks them.
 
 ## Credits
 

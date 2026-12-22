@@ -116,12 +116,12 @@ export const READING = {
   explore: { title: 'How to read the map', terms: ['how-maps', 'umap', 'metadata-labels'], text: [
     'Each point is one window of sound, placed so that windows the model hears as alike lie close together. Colour the points by a label to see how the model organises your recordings: by time of day, by site, by the species its classifier found, by your annotations or by cluster.',
     'Look for groups that share a colour. If the points of an annotated species gather, the model separates that species from the rest. If points gather by folder or date instead, the model may be hearing the site, the recorder or the background more than the animals.',
-    'Click points to hear them. The bacpipe paper shows how a few unknown bird songs were found in 100 hours of urban noise this way, by zooming into small groups and listening. Draw a lasso around a group and save it as a table, which you can use to annotate those sounds.',
+    'Click points to hear them. The bacpipe paper shows how a few unknown bird songs were found in 100 hours of urban noise this way, by zooming into small groups and listening. Press Select, draw round a group and save it as a table, which you can use to annotate those sounds.',
     'On a UMAP or t-SNE map, the size of a group and the distance between groups mean little. Measure with the Evaluation tab.',
   ] },
   compare: { title: 'How to compare models', terms: ['how-embeddings', 'embedding-space'], text: [
     'The same windows are drawn in each model\'s map, with the same colours. Where one model separates your species or sites and the other mixes them, the first suits your data better, for that question. The bacpipe paper uses this to choose a model for a study species or a noise environment.',
-    'Select points in one map with the lasso: the same stretches of sound light up in the other map. The windows of the two models differ in length, so a stretch is matched by its recording and time.',
+    'Draw round points in one map: the same stretches of sound light up in the other map. The windows of the two models differ in length, so a stretch is matched by its recording and time.',
     'For a number rather than a picture, compare the models in the Evaluation tab.',
   ] },
   predictions: { title: 'How to read the predictions', terms: ['how-predictions', 'confidence-score', 'threshold'], text: [

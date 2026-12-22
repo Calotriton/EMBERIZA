@@ -3,7 +3,7 @@
 import { CONFIG_FIELDS, SETTINGS_GROUPS, OPTION_TERMS } from './options.js?v=dev';
 import { GUIDES, TERMS, READING } from './glossary.js?v=dev';
 import { startTour, tourSeen } from './tour.js?v=dev';
-import { embeddingField, RunPicture, flyIn, countUp } from './motion.js?v=dev';
+import { embeddingField, RunPicture, flyIn } from './motion.js?v=dev';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -12,7 +12,11 @@ const el = (tag, props = {}, ...children) => {
   return node;
 };
 const fmtBytes = (b) => (b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} kB`);
-const fmtTime = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min` : s >= 60 ? `${Math.floor(s / 60)} min ${Math.round(s % 60)} s` : `${s.toFixed(s < 10 ? 1 : 0)} s`);
+const fmtTime = (s) => {
+  if (s < 59.5) return `${s.toFixed(s < 9.95 ? 1 : 0)} s`;
+  const two = (all, big, small) => `${Math.floor(all / 60)} ${big}${all % 60 ? ` ${all % 60} ${small}` : ''}`;
+  return s < 3599.5 ? two(Math.round(s), 'min', 's') : two(Math.round(s / 60), 'h', 'min');
+};
 const store = {
   get(key, fallback) { try { return JSON.parse(localStorage.getItem(`emberiza.${key}`)) ?? fallback; } catch { return fallback; } },
   set(key, value) { try { localStorage.setItem(`emberiza.${key}`, JSON.stringify(value)); } catch { /* private window */ } },
@@ -40,7 +44,7 @@ const call = (action, args = {}) => new Promise((resolve, reject) => {
 const state = {
   ready: false, busy: false, defaults: null, models: {}, settings: null, config: null, gpu: false,
   dataset: null, files: [], chosenModels: store.get('models', ['perch_v2']), benchmark: store.get('benchmark', false),
-  summary: null, points: {}, selection: new Set(), existing: {}, runStarted: 0, annotations: null,
+  summary: null, points: {}, selection: new Set(), existing: {}, runStarted: 0, annotations: null, chosen: null, pace: null,
 };
 
 worker.onmessage = ({ data }) => {
@@ -60,7 +64,7 @@ worker.onmessage = ({ data }) => {
 };
 worker.onerror = (e) => { setEngine('failed', 'Stopped'); showAlert(`The engine stopped: ${e.message}. Reload the page.`); };
 
-function setEngine(kind, text) { $('engine').className = `pill ${kind}`; $('engine-text').textContent = text; }
+function setEngine(kind, text) { $('engine').className = `engine ${kind}`; $('engine-text').textContent = text; }
 
 // bacpipe's errors that have a known cause, said in plain words with what to do
 function explain(message) {
@@ -69,7 +73,11 @@ function explain(message) {
   if (/y should be a 1d array/.test(message)) return 'bacpipe 1.3.5 cannot compute the silhouette score (its "y should be a 1d array" error). EMBERIZA now leaves that option off, so run again.';
   return message;
 }
-function showAlert(text) { $('alert').textContent = text; $('alert').hidden = !text; }
+// A message over the work, until it is closed or the next step begins: what went wrong, or as a note what has happened
+function showAlert(text, note = false) {
+  $('alert-text').textContent = text; $('alert').hidden = !text; $('alert').classList.toggle('note', note);
+  if (text) $('alert').scrollIntoView({ block: 'nearest' });
+}
 
 // ---------------------------------------------------------------------------------------- log and progress
 
@@ -80,6 +88,8 @@ function log(level, text) {
   const list = $('log');
   list.append(el('li', { className: level, textContent: text }));
   while (list.children.length > 1500) list.firstChild.remove();
+  $('run-log').append(el('li', { className: level, textContent: text }));
+  while ($('run-log').children.length > 5) $('run-log').firstChild.remove();
 }
 
 // The stage of a run, read from what the engine says it is doing
@@ -101,29 +111,42 @@ function setStage(stage, frac) {
 }
 
 let lastTitle = '';
+// A run has its own panel. The engine's start and short jobs are told in the header, so that nothing on the page moves.
 function progress(title, done, total, detail) {
-  $('progress').hidden = false;
-  const text = title ?? detail ?? '';
-  const stage = STAGES.find(([, pattern]) => pattern.test(text))?.[0];
-  if (stage) setStage(stage, total > 0 ? done / total : null);
-  if (title) { lastTitle = title; $('progress-title').textContent = title; $('progress-detail').textContent = ''; }
+  if (title) lastTitle = title;
+  const share = total > 0 ? Math.min(1, done / total) : null;
+  if (state.busy) document.title = `${share != null ? `${Math.round(100 * share)}% ` : ''}${lastTitle} · EMBERIZA`;
+  if (!state.running) {
+    if (title) $('engine-text').textContent = share != null ? `${title}, ${Math.round(100 * share)}%` : title;
+    return;
+  }
+  const stage = STAGES.find(([, pattern]) => pattern.test(title ?? detail ?? ''))?.[0];
+  if (stage) setStage(stage, share);
+  if (title) { $('progress-title').textContent = title; $('progress-detail').textContent = ''; }
   if (detail != null) $('progress-detail').textContent = detail;
-  const bar = $('progress-bar').parentElement;
-  if (total > 0) {
+  const bar = $('progress-bar');
+  if (share != null) {
     bar.classList.remove('unknown');
-    $('progress-bar').style.transform = `scaleX(${Math.min(1, done / total)})`;
-    $('progress-count').textContent = total > 1e5 ? `${Math.round((100 * done) / total)}%  ${fmtBytes(done)} of ${fmtBytes(total)}` : `${done} of ${total}`;
+    bar.firstElementChild.style.setProperty('--p', share);
+    bar.setAttribute('aria-valuenow', Math.round(100 * share));
+    $('progress-count').textContent = total > 1e5 ? `${Math.round(100 * share)}%, ${fmtBytes(done)} of ${fmtBytes(total)}` : `${done} of ${total}`;
   } else if (title) {
     bar.classList.add('unknown');
+    bar.removeAttribute('aria-valuenow');
     $('progress-count').textContent = '';
   }
-  if (state.busy) document.title = `${total > 0 ? `${Math.round((100 * done) / total)}% ` : ''}${lastTitle} · EMBERIZA`;
+  if (title) $('progress-left').textContent = '';
 }
 
 function onFile({ title, index, total, name, windows, seconds }) {
   const rate = seconds > 2 && windows ? ` · ${(windows / seconds).toFixed(1)} windows a second` : '';
   setStage('embed', index / total);
   progress(`${title}: embedding recording ${index + 1} of ${total}`, index, total, `${name}${rate}`);
+  // The time left for this model, from the time its recordings have taken so far in this run
+  const now = performance.now();
+  if (state.pace?.title !== title) state.pace = { title, from: index, at: now };
+  const done = index - state.pace.from, left = done >= 2 ? ((now - state.pace.at) / done) * (total - index) / 1000 : 0;
+  $('progress-left').textContent = left >= 90 ? `about ${Math.round(left / 60)} min left for this model` : left >= 5 ? `about ${5 * Math.round(left / 5)} s left for this model` : '';
 }
 
 // ---------------------------------------------------------------------------------------- options (both YAML files)
@@ -320,6 +343,7 @@ const AUDIO = /\.(wav|aif|aiff|mp3|flac|ogg)$/i;
 const TABLE = /\.(csv)$/i;
 
 function setFiles(entries) {                       // entries: [{path, file}] with path relative to what was dropped
+  if (state.running) { showAlert('A run is going on. Choose other recordings when it has finished.'); return; }
   const kept = entries.filter(({ path }) => (AUDIO.test(path) || TABLE.test(path)) && !path.split('/').some((p) => p.startsWith('.')));
   if (!kept.some(({ path }) => AUDIO.test(path))) { showAlert('No recordings were found there. EMBERIZA reads WAV, FLAC, OGG and MP3 files.'); return; }
   showAlert('');
@@ -345,6 +369,18 @@ function setFiles(entries) {                       // entries: [{path, file}] wi
   if (annotations) checkAnnotations();
   updateRun();
   updateAnew();
+  if (state.summary?.dataset === state.dataset && !state.busy) joinRecordings();
+}
+
+// The results on screen are of the recordings just chosen: the engine gets them now, so that the windows can be heard
+// and the benchmark can read annotations.csv without another run
+async function joinRecordings() {
+  try {
+    await call('recordings', { dataset: state.dataset, files: state.files });
+    state.summary = await call('summary');
+  } catch (e) { showAlert(`The recordings could not be read: ${e.message}`); return; }
+  if (state.chosen) showSegment(state.chosen.model, state.chosen.index);
+  if (currentTab === 'evaluation') drawEvaluation();
 }
 
 const annotationsFile = () => state.files.find(({ path }) => path === (state.settings?.annotations_filename ?? 'annotations.csv'));
@@ -398,10 +434,10 @@ function showNames(check, counts, intro) {
   const models = Object.keys(check);
   const labels = check[models[0]].map((r) => r.label);
   $('names-intro').textContent = intro;
-  $('names-table').tHead.replaceChildren(el('tr', {}, el('th', { textContent: 'Your label' }), counts ? el('th', { className: 'num', textContent: 'Annotations' }) : null,
+  $('names-table').tHead.replaceChildren(el('tr', {}, el('th', { textContent: 'Your label' }), counts ? el('th', { className: 'num-cell', textContent: 'Annotations' }) : null,
     ...models.map((m) => el('th', { textContent: state.models[m]?.title ?? m }))));
   $('names-table').tBodies[0].replaceChildren(...labels.map((label, i) => el('tr', {}, el('td', { textContent: label }),
-    counts ? el('td', { className: 'num', textContent: counts[label] ?? '' }) : null, ...models.map((m) => el('td', {}, nameCell(check[m][i]))))));
+    counts ? el('td', { className: 'num-cell', textContent: counts[label] ?? '' }) : null, ...models.map((m) => el('td', {}, nameCell(check[m][i]))))));
   $('names-dialog').showModal();
 }
 
@@ -425,17 +461,21 @@ async function readDropped(items) {
 const fromInput = (input) => [...input.files].map((file) => ({ path: file.webkitRelativePath || file.name, file }));
 
 function updateRun() {
-  const hasAudio = state.files.some(({ path }) => AUDIO.test(path));
-  const ok = state.ready && !state.busy && hasAudio && state.chosenModels.length > 0;
+  const hasAudio = state.files.some(({ path }) => AUDIO.test(path)), hasModel = state.ready && state.chosenModels.length > 0;
+  const ok = state.ready && !state.busy && hasAudio && hasModel;
   $('run').disabled = !ok;
   const bytes = state.chosenModels.reduce((s, m) => s + (state.models[m]?.bytes ?? 0), 0);
   $('run-hint').textContent = !state.ready ? 'The engine is starting.' : state.busy ? 'Running. The tab must stay open.'
-    : !hasAudio ? 'Choose recordings and at least one model.' : !state.chosenModels.length ? 'Choose at least one model.'
+    : !hasAudio ? 'Choose recordings and at least one model.' : !hasModel ? 'Choose at least one model.'
     : `Ready. First use downloads ${fmtBytes(bytes)} of models.`;
+  // The number of a step lights up when the step is done: what is still dark is what is missing
+  for (const [id, done] of [['card-recordings', hasAudio], ['card-models', hasModel], ['card-make', state.ready]]) $(id).classList.toggle('done', done);
+  $('hero-pick').textContent = hasAudio ? 'Choose another folder' : 'Choose a folder of recordings';
+  $('hero-pick').classList.toggle('primary', !hasAudio);
 }
 
+const SPECS = { perch_v2: ['5 s windows', '32 kHz', '1,536 numbers', '14,795 classes'], birdnet_v3: ['3 s windows', '32 kHz', '1,280 numbers', '11,560 classes'] };
 function renderModels() {
-  const notes = { perch_v2: '5 s windows · 32 kHz · 1,536 numbers · 14,795 classes', birdnet_v3: '3 s windows · 32 kHz · 1,280 numbers · 11,560 classes' };
   $('models').replaceChildren(...Object.entries(state.models).map(([name, m]) => {
     const box = el('input', { type: 'checkbox', checked: state.chosenModels.includes(name), value: name });
     box.onchange = () => {
@@ -443,8 +483,17 @@ function renderModels() {
       store.set('models', state.chosenModels);
       updateRun();
     };
-    return el('label', { className: 'choice' }, box, el('strong', { textContent: m.title }), el('span', { textContent: `${notes[name]} · ${fmtBytes(m.bytes)}` }));
+    return el('label', { className: 'choice' }, box, el('strong', { textContent: m.title }), el('span', { className: 'size', textContent: fmtBytes(m.bytes) }),
+      el('span', { className: 'specs' }, (SPECS[name] ?? []).map((s) => el('span', { textContent: s }))));
   }));
+}
+
+// With results open the form folds away, to leave its room to them. A button brings it back, and the choice is kept.
+function foldForm() {
+  const fold = Boolean(state.summary) && !store.get('form-open', false);
+  $('layout').classList.toggle('folded', fold);
+  $('rail-toggle').setAttribute('aria-expanded', String(!fold));
+  $('rail-toggle-text').textContent = fold ? 'Set up a run' : 'Hide the form';
 }
 
 // ---------------------------------------------------------------------------------------- start
@@ -486,10 +535,17 @@ function renderSaved() {
 async function busy(title, fn, running = false) {
   state.busy = true;
   state.running = running;
-  $('stages').hidden = !running;
-  $('progress').classList.toggle('running', running);
-  if (running) { for (const li of $('stages').children) li.className = ''; $('progress').hidden = false; picture.start(); }
-  setEngine('busy', 'Working');
+  setEngine('busy', running ? 'Running' : title);
+  if (running) {
+    $('layout').classList.toggle('running', !state.summary);
+    for (const li of $('stages').children) li.className = '';
+    $('stages').hidden = false;
+    $('progress').hidden = false;
+    $('run-log').replaceChildren();
+    state.pace = null;
+    picture.start();
+    $('progress').scrollIntoView({ block: 'nearest' });
+  }
   progress(title);
   updateRun();
   updateAnew();
@@ -497,6 +553,7 @@ async function busy(title, fn, running = false) {
     state.busy = false;
     state.running = false;
     picture.stop();
+    $('layout').classList.remove('running');
     $('stages').hidden = true;
     setEngine('ready', 'Ready');
     $('progress').hidden = true;
@@ -521,7 +578,6 @@ async function runPipeline() {
   showAlert('');
   $('log').replaceChildren();
   $('stop').hidden = false;
-  $('run').hidden = true;
   state.runStarted = performance.now();
   const config = { ...state.config, models: state.chosenModels, dataset: state.dataset };
   try {
@@ -547,29 +603,55 @@ async function runPipeline() {
     }
     if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification('EMBERIZA has finished', { body: state.dataset });
   } catch (e) {
-    if (e.message === 'stopped') { showAlert('Stopped. The recordings embedded so far are kept: run again to carry on from there.'); }
+    if (e.message === 'stopped') { showAlert('Stopped. The recordings embedded so far are kept: run again to carry on from there.', true); }
     else { showAlert(`The run stopped: ${explain(e.message)}`); log('error', e.detail ?? e.message); }
   } finally {
     $('stop').hidden = true;
-    $('run').hidden = false;
   }
 }
 
 // ---------------------------------------------------------------------------------------- results
 
-const PALETTE = ['#ff8a4c', '#5cc8e8', '#b48cf2', '#5fd39a', '#f3c04f', '#f2749c', '#7c9cf5', '#c9d65c', '#4fd1c5', '#e8a0d8', '#e5534b', '#d98f5c',
-  '#8fd0ff', '#9be08a', '#f5a3a3', '#c2a5ff', '#ffd27a', '#6ee0d0', '#e07bd0', '#9a7bd6'];   // no greys: grey is for "noise" and "below_thresh"
+// The colour and the mark of the nth label or model: eight colours, then the same eight with the next shape (ADR 0014)
+const COLOURS = 8, SHAPES = ['square', 'diamond', 'triangle-up', 'cross', 'circle', 'x', 'triangle-down'];
+const IN_3D = { 'triangle-up': 'circle', 'triangle-down': 'circle' };                         // Plotly has no triangles in 3-D
+const look = (n) => ({ colour: css(`--chart-${(n % COLOURS) + 1}`), shape: SHAPES[Math.floor(n / COLOURS) % SHAPES.length] });
+const heat = () => [[0, css('--heat-low')], [0.5, css('--heat-mid')], [1, css('--heat-high')]];     // from few to many, in the theme's order
 const TWILIGHT = [[0, '#e2d9e2'], [0.125, '#9ebbc9'], [0.25, '#6785be'], [0.375, '#5e43a5'], [0.5, '#2f1436'], [0.625, '#8e2c50'], [0.75, '#ba6657'], [0.875, '#ceac94'], [1, '#e2d9e2']];
 const scale = (name) => (String(name).toLowerCase() === 'twilight' ? TWILIGHT : name);
 const nice = (key) => key.replaceAll('_', ' ');
+const titleOf = (model) => state.models[model]?.title ?? model;
+const count = (n) => n.toLocaleString('en');
 
 function plotLayout(extra = {}) {
-  const axis = { gridcolor: css('--line'), zerolinecolor: css('--line'), linecolor: css('--line'), tickfont: { color: css('--muted'), size: 11 }, title: { font: { color: css('--muted'), size: 12 } } };
-  return { paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)', font: { family: css('--font'), color: css('--text'), size: 12 },
-    margin: { l: 44, r: 12, t: 12, b: 40 }, xaxis: { ...axis }, yaxis: { ...axis }, legend: { font: { size: 11 }, bgcolor: 'rgba(0,0,0,0)', itemsizing: 'constant' },
+  const axis = { gridcolor: css('--line'), zeroline: false, linecolor: css('--line'), tickfont: { color: css('--muted'), size: 12 }, title: { font: { color: css('--muted'), size: 12 } } };
+  return { paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)', font: { family: css('--font'), color: css('--text'), size: 12 }, showlegend: false,
+    margin: { l: 44, r: 12, t: 12, b: 40 }, xaxis: { ...axis }, yaxis: { ...axis }, modebar: { bgcolor: 'rgba(0,0,0,0)', color: css('--faint'), activecolor: css('--accent') },
     hoverlabel: { bgcolor: css('--raised'), bordercolor: css('--line-strong'), font: { color: css('--text'), family: css('--mono'), size: 12 } }, ...extra };
 }
-const PLOT_CONFIG = { displaylogo: false, responsive: true, modeBarButtonsToRemove: ['autoScale2d', 'toggleSpikelines'], toImageButtonOptions: { format: 'png', scale: 2, filename: 'emberiza' } };
+
+// A picture has what the page writes around the plot: the background and, for a map, the legend, with the labels that fit
+async function savePicture(plot) {
+  const isMap = plot.data.some((trace) => trace.meta != null || trace.marker?.colorbar), { width, height } = plot._fullLayout, side = isMap && plot.data.length > 1 ? 240 : 0;
+  const layout = { ...plot.layout, paper_bgcolor: css('--surface'), width: width + side, height, showlegend: side > 0, legend: { font: { size: 12 }, itemsizing: 'constant', x: 1.01, y: 1 },
+    margin: side ? { l: 16, r: side, t: 16, b: 16 } : plot.layout.margin, selections: (plot.layout.selections ?? []).map((s) => ({ ...s, opacity: 0.75, line: { color: css('--text'), width: 1, dash: 'solid' } })) };
+  const data = plot.data.filter((trace) => trace.meta !== CURSOR).map((trace) => (trace.marker?.colorbar ? { ...trace, showlegend: false, marker: { ...trace.marker, showscale: true } } : trace));
+  const order = legendOrder(new Map(data.filter((t) => t.meta != null).map((t) => [t.meta, { n: t.x.length }])));
+  const fit = Math.floor((height - 42) / 19), named = order.filter((v) => !UNLABELLED.has(v)), cut = order.length > fit ? named.slice(fit - 1 - (order.length - named.length)) : [];
+  for (const [i, t] of data.entries()) if (t.meta != null) data[i] = { ...t, legendrank: 1 + order.indexOf(t.meta), showlegend: !cut.includes(t.meta) };
+  if (cut.length) data.push({ type: data[0].type, mode: 'markers', x: [null], y: [null], z: [null], marker: { color: 'rgba(0,0,0,0)' }, name: `and ${count(cut.reduce((n, v) => n + (data.find((t) => t.meta === v).stands ?? 1), 0))} more`, legendrank: named.length + 0.5 });
+  const picture = await Plotly.toImage({ data, layout }, { format: 'png', scale: 2, width: layout.width, height });
+  saveBlob(await (await fetch(picture)).blob(), `emberiza_${state.summary?.dataset ?? 'plot'}.png`);
+}
+// Plotly's own buttons, without the ones the page has as Move and Select
+const plotConfig = (extra = {}) => ({ displaylogo: false, modeBarButtonsToRemove: ['toImage', 'autoScale2d', 'toggleSpikelines', 'zoom2d', 'pan2d', 'select2d', 'lasso2d'],
+  modeBarButtonsToAdd: [{ name: 'picture', title: 'Save as a picture', icon: Plotly.Icons.camera, click: savePicture }], ...extra });
+
+// Plots fill the room they have: it changes with the window, with the form folding away and with the legend
+const room = new ResizeObserver((entries) => { for (const { target } of entries) if (target.data && target.clientWidth) Plotly.Plots.resize(target); });
+const plotHeight = (id, px) => { $(id).style.height = px ? `${Math.round(px)}px` : ''; };
+function clearPlot(id) { if ($(id).data) Plotly.purge(id); $(id).hidden = true; }     // no empty box where there is nothing to draw
+function showPlot(id) { $(id).hidden = false; room.observe($(id)); }
 
 async function getPoints(model) {
   state.points[model] ??= await call('points', { model });
@@ -583,34 +665,118 @@ function labelOrder(values) {
 }
 
 const mapLabels = (pts, labelKey) => pts.labels[labelKey] ?? pts.labels.audio_file_name;
+const UNLABELLED = new Set(['noise', 'below_thresh']);       // windows without a label: grey, and under the others
+const CURSOR = '__cursor';                                   // the trace that marks the chosen window
+const OTHERS = '__others';                                   // the trace of the names too rare for a mark of their own
+const picks = { ex: new Set(), cmp: new Set() };             // the labels picked out in the legends
+const strength = (value, picked) => (picked.size && !picked.has(value) ? 0.06 : UNLABELLED.has(value) ? 0.4 : 0.92);
 
-// The traces of one map: a trace per label, or one trace on a colour scale when there are too many labels.
-// `key` lists the labels in colour order. Maps drawn side by side share one, so a colour means the same label in each.
-function mapTraces(pts, labelKey, onlyAnnotated, three, key) {
+// The labels of the maps that are drawn, in the order they get their marks. Numbers, dates, files and codes keep their own
+// order. Names go by their windows in all the models: the plain squares go to the labels that fill the map, and a label
+// looks the same whichever model made the map and whether or not the windows without annotations are shown.
+const inOrder = (labels) => labels.every((v) => UNLABELLED.has(v) || /\d/.test(v));
+function markOrder(maps, labelKey) {
+  const order = labelOrder(maps.flatMap((pts) => mapLabels(pts, labelKey)));
+  if (inOrder(order)) return order;
+  const n = new Map();
+  for (const pts of Object.values(state.points)) for (const v of mapLabels(pts, labelKey)) n.set(v, (n.get(v) ?? 0) + 1);
+  return order.sort((a, b) => n.get(b) - n.get(a));
+}
+
+// The traces of one map: a trace per label. When there are too many, those with an order go on one colour scale, and of
+// the names the most common keep their marks and the others share one. `maps` are the maps drawn side by side with this one: they share their marks, so a colour means the same label in each.
+function mapTraces(pts, labelKey, onlyAnnotated, three, picked, maps = [pts]) {
   const labels = mapLabels(pts, labelKey);
   const keep = pts.x.map((_, i) => !onlyAnnotated || pts.annotated[i]);
-  const present = labelOrder(labels.filter((_, i) => keep[i]));
-  const order = key ?? present;
+  const order = labelOrder(maps.flatMap((of) => mapLabels(of, labelKey).filter((_, i) => !onlyAnnotated || of.annotated[i])));
   const type = three ? 'scatter3d' : 'scattergl';
   const hover = (i) => `${pts.file[i].replaceAll('\\', '/')}<br>${pts.start[i].toFixed(1)}–${pts.end[i].toFixed(1)} s<br>${nice(labelKey)}: ${labels[i]}`;
-  const size = three ? 3.5 : Math.max(4, Math.min(9, 60 / Math.sqrt(pts.n) + 3));
+  const size = three ? 3.5 : Math.max(4, Math.min(8, Math.round(60 / Math.sqrt(pts.n) + 3.4)));
   const base = (idx) => ({ type, mode: 'markers', x: idx.map((i) => pts.x[i]), y: idx.map((i) => pts.y[i]), ...(three ? { z: idx.map((i) => pts.z[i]) } : {}),
     customdata: idx, text: idx.map(hover), hovertemplate: '%{text}<extra></extra>' });
   const all = pts.x.map((_, i) => i).filter((i) => keep[i]);
-  if (order.length > (state.settings.max_nr_categories ?? 55)) {
+  const most = Math.min(state.settings.max_nr_categories ?? 55, COLOURS * SHAPES.length);
+  if (order.length > most && inOrder(order)) {
     const rank = new Map(order.map((v, i) => [v, i]));
-    const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(f * (order.length - 1)));
-    return [{ ...base(all), marker: { size, color: all.map((i) => rank.get(labels[i])), colorscale: scale(state.settings.color_continuous ?? 'Twilight'), opacity: 0.9,
-      colorbar: { thickness: 10, tickvals: ticks, ticktext: ticks.map((t) => order[t]), tickfont: { size: 10, color: css('--muted') }, outlinewidth: 0 } }, showlegend: false }];
+    const ticks = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1].map((f) => Math.round(f * (order.length - 1)));
+    return [{ ...base(all), marker: { symbol: 'square', size, color: all.map((i) => rank.get(labels[i])), cmin: 0, cmax: order.length - 1, colorscale: scale(state.settings.color_continuous ?? 'Twilight'), opacity: 0.92, showscale: false,
+      colorbar: { thickness: 10, tickvals: ticks, ticktext: ticks.map((t) => String(order[t]).replaceAll('\\', '/').slice(-28)), tickfont: { size: 12, color: css('--muted') }, outlinewidth: 0 } } }];
   }
-  return present.map((value) => {
-    const idx = all.filter((i) => labels[i] === value);
-    const n = order.indexOf(value);
-    const quiet = value === 'noise' || value === 'below_thresh';
-    return { ...base(idx), name: String(value).replaceAll('\\', '/').slice(-38), marker: { size, color: quiet ? css('--faint') : PALETTE[n % PALETTE.length], opacity: quiet ? 0.45 : 0.9,
-      symbol: three ? undefined : ['circle', 'diamond', 'square', 'cross', 'triangle-up'][Math.floor(n / PALETTE.length) % 5] } };
-  });
+  const marks = markOrder(maps, labelKey), coloured = marks.filter((v) => !UNLABELLED.has(v)), present = new Set(all.map((i) => labels[i]));
+  const shown = new Set(order), rare = new Set(coloured.slice(most).filter((v) => shown.has(v)));
+  const others = rare.size ? [{ ...base(all.filter((i) => rare.has(labels[i]))), meta: OTHERS, stands: rare.size, name: `${count(rare.size)} other label${rare.size === 1 ? '' : 's'}`,
+    marker: { size, color: css('--muted'), opacity: strength(OTHERS, picked), symbol: 'circle' } }] : [];
+  return marks.filter((v) => present.has(v) && !rare.has(v)).sort((a, b) => UNLABELLED.has(b) - UNLABELLED.has(a)).map((value) => {
+    const { colour, shape } = UNLABELLED.has(value) ? { colour: css('--faint'), shape: 'square' } : look(coloured.indexOf(value));
+    return { ...base(all.filter((i) => labels[i] === value)), meta: value, name: String(value).replaceAll('\\', '/').slice(-38), marker: { size, color: colour, opacity: strength(value, picked), symbol: three ? IN_3D[shape] ?? shape : shape } };
+  }).concat(others);
 }
+
+// A map fills its card to the edges. One unit is as long across as it is up, so distances can be compared. The axes
+// have no numbers, because the numbers of a UMAP or t-SNE map mean nothing.
+function mapLayout(three, dragmode) {
+  const name = state.summary.dim_reduction_model, base = plotLayout(), side = (n) => ({ title: `${name} ${n}`, color: css('--muted'), gridcolor: css('--line'), zerolinecolor: css('--line-strong'), backgroundcolor: 'rgba(0,0,0,0)', showticklabels: false });
+  if (three) return plotLayout({ scene: { xaxis: side(1), yaxis: side(2), zaxis: side(3), camera: { eye: { x: 1.45, y: 1.75, z: 1.15 }, center: { x: 0, y: 0, z: -0.1 } } }, margin: { l: 0, r: 0, t: 0, b: 0 } });      // far enough to see the whole of it
+  const note = (text, x, y) => ({ text, showarrow: false, xref: 'paper', yref: 'paper', x, y, xanchor: x ? 'right' : 'left', yanchor: y ? 'top' : 'bottom', font: { family: css('--mono'), size: 12, color: css('--faint') } });
+  return plotLayout({ dragmode, margin: { l: 0, r: 0, t: 0, b: 0 }, xaxis: { ...base.xaxis, gridcolor: css('--map-grid'), showticklabels: false }, yaxis: { ...base.yaxis, gridcolor: css('--map-grid'), showticklabels: false, scaleanchor: 'x' },
+    annotations: [note(`${name} 1 →`, 1, 0), note(`↑ ${name} 2`, 0, 1)] });
+}
+
+// What a plot has drawn. A colour scale known by its name comes with the colours Plotly has for it
+const drawn = (plot) => plot.data.map((t, i) => (t.marker?.colorbar ? { ...t, marker: { ...t.marker, colorscale: plot._fullData[i].marker.colorscale } } : t));
+const breakable = (name) => name.split(/(?<=[/_])/).flatMap((part, i) => (i ? [el('wbr'), part] : [part]));      // long file names break at / and _
+
+// The labels as the legend lists them: names with the most windows first, numbers, dates and codes in their own order, and
+// at the end the other labels and the windows without one. `keys` gives the number of windows of each label.
+function legendOrder(keys) {
+  const own = inOrder([...keys.keys()]), late = (v) => (v === OTHERS ? 1 : UNLABELLED.has(v) ? 2 : 0);
+  return labelOrder(keys.keys()).sort((a, b) => late(a) - late(b) || (own ? 0 : keys.get(b).n - keys.get(a).n));
+}
+
+// The legend of a map, as buttons: the labels pressed are picked out, and the others stay on the map, faded
+function drawLegend(box, traces, picked, changed, counts = true) {
+  const ramp = traces.find((t) => t.marker?.colorbar?.ticktext);
+  if (ramp) {                                                // too many labels for a list: the colours they run through
+    const { colorscale, cmax, colorbar } = ramp.marker, bar = el('span', { className: 'ramp-colours' });
+    if (Array.isArray(colorscale)) bar.style.setProperty('--stops', colorscale.map(([at, colour]) => `${colour} ${100 * at}%`).join(', '));
+    box.hidden = false;
+    box.replaceChildren(el('p', { className: 'hint', textContent: `${count(cmax + 1)} labels, coloured in order. Point at the map to read them.` }), el('div', { className: 'ramp' }, bar, el('ol', {}, colorbar.ticktext.map((text) => el('li', {}, breakable(text))))));
+    return;
+  }
+  const keys = new Map();
+  for (const t of traces) if (t.meta != null && t.meta !== CURSOR) keys.set(t.meta, { name: t.name, colour: t.marker.color, shape: t.marker.symbol, n: (keys.get(t.meta)?.n ?? 0) + t.x.length });
+  for (const value of picked) if (!keys.has(value)) picked.delete(value);
+  box.hidden = keys.size === 0;
+  box.classList.toggle('some', picked.size > 0);
+  const order = legendOrder(keys);
+  const all = el('button', { type: 'button', className: 'link-button', textContent: 'Show all', hidden: !picked.size });
+  all.onclick = () => { picked.clear(); changed(); };
+  box.replaceChildren(all, ...order.map((value) => {
+    const { name, colour, shape, n } = keys.get(value);
+    const mark = el('span', { className: `mark ${shape}` });
+    mark.style.setProperty('--c', colour);
+    const button = el('button', { type: 'button', className: UNLABELLED.has(value) ? 'entry rest' : 'entry' }, mark, el('span', { className: 'name' }, breakable(name)), counts ? el('span', { className: 'n', textContent: count(n) }) : null);
+    button.setAttribute('aria-pressed', String(picked.has(value)));
+    button.onclick = async () => { if (!picked.delete(value)) picked.add(value); await changed(); [...box.querySelectorAll('.entry')][order.indexOf(value)]?.focus(); };
+    return button;
+  }));
+}
+function fadeOthers(plot, picked) {
+  const at = plot.data.map((t, i) => i).filter((i) => plot.data[i].meta != null && plot.data[i].meta !== CURSOR);
+  return Plotly.restyle(plot, { 'marker.opacity': at.map((i) => strength(plot.data[i].meta, picked)) }, at);
+}
+
+// The labels to colour by, in three groups: yours, the model's, and those from file names and folders
+const FROM_FILES = new Set(['time_of_day', 'week_of_year', 'day_of_year', 'continuous_timestamp', 'parent_directory', 'audio_file_name']);
+const FROM_MODEL = new Set(['default_classifier', 'kmeans', 'hdbscan']);
+const labelGroups = (keys) => [['Your annotations', keys.filter((k) => !FROM_FILES.has(k) && !FROM_MODEL.has(k))], ['From the model', keys.filter((k) => FROM_MODEL.has(k))],
+  ['From files and folders', keys.filter((k) => FROM_FILES.has(k))]].filter(([, of]) => of.length);
+function fillLabels(select, keys) {
+  const wanted = store.get('label', 'default_classifier');
+  select.replaceChildren(...labelGroups(keys).map(([label, of]) => el('optgroup', { label }, of.map((k) => el('option', { value: k, textContent: nice(k) })))));
+  select.value = keys.includes(wanted) ? wanted : select.options[0]?.value ?? '';
+}
+const dragOf = (id) => document.querySelector(`#${id} input:checked`).value;
 
 function fillSelect(select, options, wanted, text = (o) => o) {
   select.replaceChildren(...options.map((o) => el('option', { value: o, textContent: text(o) })));
@@ -621,28 +787,60 @@ async function drawExplore() {
   const model = $('ex-model').value;
   if (!model) return;
   let pts;
-  try { pts = await getPoints(model); } catch (e) { Plotly.purge('ex-plot'); $('ex-plot').textContent = `No map for this model: ${e.message}`; return; }
+  try { pts = await getPoints(model); } catch (e) { clearPlot('ex-plot'); $('ex-legend').hidden = true; $('ex-windows').textContent = `No map for this model: ${e.message}`; return; }
   const keys = Object.keys(pts.labels);
-  if (![...$('ex-label').options].length || !keys.includes($('ex-label').value)) fillSelect($('ex-label'), keys, store.get('label', 'default_classifier'), nice);
+  if (!$('ex-label').options.length || !keys.includes($('ex-label').value)) fillLabels($('ex-label'), keys);
   const hasNoise = pts.annotated.some((a) => !a);
   $('ex-annotated-wrap').hidden = !hasNoise;
+  $('ex-windows').textContent = windowsOf(model);
   const three = Array.isArray(pts.z);
-  const traces = mapTraces(pts, $('ex-label').value, hasNoise && $('ex-annotated').checked, three);
-  const reduction = state.summary.dim_reduction_model;
-  const layout = plotLayout(three ? { scene: { xaxis: { title: `${reduction} 1` }, yaxis: { title: `${reduction} 2` }, zaxis: { title: `${reduction} 3` } }, margin: { l: 0, r: 0, t: 0, b: 0 } }
-    : { dragmode: 'pan', xaxis: { ...plotLayout().xaxis, title: { text: `${reduction} 1` } }, yaxis: { ...plotLayout().yaxis, title: { text: `${reduction} 2` } } });
-  layout.height = state.settings.embed_fig_height ? Math.min(900, Math.max(360, state.settings.embed_fig_height - 100)) : undefined;
-  await Plotly.react('ex-plot', traces, layout, { ...PLOT_CONFIG, scrollZoom: true });
+  $('ex-drag').hidden = three;
+  $('seg-how').textContent = `Each point is one window of sound. Scroll to zoom, and drag to ${three ? 'turn the map.' : 'move the map. Press Select to draw round several points and save them as a table.'}`;
+  await Promise.all(state.summary.models.map((m) => getPoints(m.name).catch(() => null)));      // the marks go by the windows of every model
+  const traces = mapTraces(pts, $('ex-label').value, hasNoise && $('ex-annotated').checked, three, picks.ex);
+  if (state.selection.size) for (const trace of traces) trace.selectedpoints = trace.customdata.map((w, i) => (state.selection.has(w) ? i : -1)).filter((i) => i >= 0);      // kept under another colouring
+  const layout = { ...mapLayout(three, dragOf('ex-drag')), uirevision: `${model} ${state.summary.dim_reduction_model}` };     // a new colouring keeps the view
+  // bacpipe's "Height of the map" is kept when it was changed. Otherwise the map fills the window
+  const height = state.settings.embed_fig_height;
+  $('panel-explore').classList.toggle('sized', Boolean(height) && height !== state.defaults.settings.embed_fig_height);
+  $('panel-explore').style.setProperty('--map-height', `${height}px`);
   const plot = $('ex-plot');
+  showPlot('ex-plot');
+  const legend = (from) => drawLegend($('ex-legend'), from, picks.ex, async () => { await fadeOthers(plot, picks.ex); legend(plot.data); });
+  legend(traces);
+  for (const event of ['plotly_click', 'plotly_selected', 'plotly_deselect']) plot.removeAllListeners?.(event);        // Plotly tells of the selection again while it draws
+  await Plotly.react(plot, [...traces, cursor(pts, model, three)], layout, plotConfig({ scrollZoom: true }));
+  if (traces[0]?.marker.colorbar) legend(drawn(plot));
   if (!three && !state.flown?.has(model)) { state.flown?.add(model); flyIn(plot); }
-  plot.removeAllListeners?.('plotly_click');
-  plot.removeAllListeners?.('plotly_selected');
   plot.on('plotly_click', (ev) => showSegment(model, ev.points[0].customdata));
   plot.on('plotly_selected', (ev) => {
-    state.selection = new Set((ev?.points ?? []).map((p) => p.customdata));
-    $('ex-save-selection').disabled = state.selection.size === 0;
-    $('ex-save-selection').textContent = state.selection.size ? `Save selection (${state.selection.size})` : 'Save selection';
+    if (ev) setSelection(ev.points.map((p) => p.customdata).filter((i) => i != null));
   });
+  plot.on('plotly_deselect', () => setSelection([]));
+}
+// The windows drawn round on the map: how many, with what can be done with them, stands over the chosen window
+function setSelection(windows) {
+  state.selection = new Set(windows);
+  $('ex-selection').hidden = state.selection.size === 0;
+  $('ex-selected').textContent = `${count(state.selection.size)} window${state.selection.size === 1 ? '' : 's'} selected`;
+}
+function clearSelection() {
+  setSelection([]);
+  if ($('ex-plot').data) Plotly.update('ex-plot', { selectedpoints: null }, { selections: [] });
+}
+const windowsOf = (model) => { const m = state.summary.models.find((x) => x.name === model); return m ? `${count(m.embeddings)} windows of ${m.segment_s} s` : ''; };
+
+// The mark of the chosen window on the map
+function cursor(pts, model, three) {
+  const i = state.chosen?.model === model ? state.chosen.index : null, on = i != null && i < pts.n;
+  return { type: three ? 'scatter3d' : 'scattergl', mode: 'markers', meta: CURSOR, hoverinfo: 'skip', x: on ? [pts.x[i]] : [], y: on ? [pts.y[i]] : [], ...(three ? { z: on ? [pts.z[i]] : [] } : {}),
+    marker: { symbol: 'square-open', size: three ? 9 : 18, color: css('--text'), line: { width: 2, color: css('--text') } }, unselected: { marker: { opacity: 1 } } };
+}
+async function moveCursor() {
+  const plot = $('ex-plot'), at = plot.data?.findIndex((t) => t.meta === CURSOR) ?? -1, model = $('ex-model').value;
+  if (at < 0) return;
+  const pts = await getPoints(model), { x, y, z } = cursor(pts, model, Array.isArray(pts.z));
+  Plotly.restyle(plot, { x: [x], y: [y], ...(z ? { z: [z] } : {}) }, [at]);
 }
 
 function wavBlob(samples, sr) {
@@ -658,60 +856,91 @@ function wavBlob(samples, sr) {
 }
 
 async function showSegment(model, index) {
+  const pts = await getPoints(model);
+  if (index == null || index < 0 || index >= pts.n) return;
+  state.chosen = { model, index };
+  $('seg-previous').disabled = index === 0;
+  $('seg-next').disabled = index === pts.n - 1;
+  moveCursor();
   $('seg-empty').hidden = true;
   $('seg').hidden = false;
   $('seg-title').textContent = 'Loading';
   let seg;
   try { seg = await call('segment', { model, index }); } catch (e) { $('seg-title').textContent = `Could not load this window: ${e.message}`; return; }
+  if (state.chosen?.model !== model || state.chosen.index !== index) return;       // another window was chosen meanwhile
+  $('seg-choose').hidden = !seg.missing;
+  $('seg-sound').hidden = Boolean(seg.missing);
   if (seg.missing) {
-    $('seg-title').textContent = `Choose the recordings again (step 1) to hear and see ${String(seg.missing).replaceAll('\\', '/')}.`;
+    $('seg-title').textContent = `To hear and see ${String(seg.missing).replaceAll('\\', '/')}, choose the folder ${state.summary.dataset} again. The browser cannot open it by itself.`;
     Plotly.purge('seg-spec'); $('seg-audio').removeAttribute('src'); $('seg-facts').replaceChildren();
     return;
   }
-  $('seg-title').textContent = `${String(seg.file).replaceAll('\\', '/')} · ${seg.start.toFixed(1)}–${seg.end.toFixed(1)} s`;
+  $('seg-title').replaceChildren(...breakable(String(seg.file).replaceAll('\\', '/')), ' · ', el('span', { textContent: `${seg.start.toFixed(1)}–${seg.end.toFixed(1)} s` }));
   const step = Math.max(1, Math.ceil(seg.rows / 512));                 // every row is drawn up to 512, then every other one
   const z = [];
   for (let r = 0; r < seg.rows; r += step) z.push(seg.spec.subarray(r * seg.cols, (r + 1) * seg.cols));
-  const layout = plotLayout({ margin: { l: 46, r: 8, t: 8, b: 34 }, height: Math.min(520, Math.max(220, (state.settings.spectrogram_plot_height ?? 550) - 250)) });
-  layout.xaxis.title = { text: 'time (s)' }; layout.yaxis.title = { text: 'frequency (kHz)' };
-  Plotly.react('seg-spec', [{ type: 'heatmap', z, x0: 0, dx: (seg.end - seg.start) / (seg.cols - 1), y0: 0, dy: (seg.f_max / 1000) / (z.length - 1),
-    colorscale: scale(state.settings.spec_colorscale ?? 'Viridis'), showscale: false, hovertemplate: '%{x:.2f} s · %{y:.1f} kHz · %{z:.0f} dB<extra></extra>' }], layout, { ...PLOT_CONFIG, displayModeBar: false });
+  const height = state.settings.spectrogram_plot_height;
+  plotHeight('seg-spec', height && height !== state.defaults.settings.spectrogram_plot_height ? Math.min(900, Math.max(200, height)) : 0);
+  const layout = plotLayout({ margin: { l: 40, r: 4, t: 4, b: 42 } });
+  layout.xaxis.title = { text: 'time (s)', standoff: 6 }; layout.yaxis.title = { text: 'frequency (kHz)', standoff: 6 };
+  layout.xaxis.fixedrange = true; layout.yaxis.fixedrange = true;
+  const spec = $('seg-spec');
+  Plotly.react(spec, [{ type: 'heatmap', z, x0: 0, dx: (seg.end - seg.start) / (seg.cols - 1), y0: 0, dy: (seg.f_max / 1000) / (z.length - 1),
+    colorscale: scale(state.settings.spec_colorscale ?? 'Viridis'), showscale: false, hovertemplate: '%{x:.2f} s · %{y:.1f} kHz · %{z:.0f} dB<extra></extra>' }], layout, plotConfig({ displayModeBar: false }));
+  room.observe(spec);
   const audio = $('seg-audio');
+  spec.removeAllListeners?.('plotly_click');
+  spec.on('plotly_click', (ev) => { audio.currentTime = ev.points[0].x; audio.play().catch(() => {}); });
   if (audio.src) URL.revokeObjectURL(audio.src);
   audio.src = URL.createObjectURL(wavBlob(seg.audio, seg.sr));
   if ($('ex-autoplay').checked) audio.play().catch(() => {});
-  const facts = [...seg.predictions.map(([name, score], i) => [i ? '' : 'Predictions', `${name} ${score.toFixed(3)}`]),
-    ...(seg.predictions.length ? [] : [['Predictions', `none above ${state.settings.classifier_threshold}`]]),
-    ...Object.entries(seg.labels).filter(([k]) => !['audio_file_name', 'parent_directory'].includes(k)).map(([k, v]) => [nice(k), v])];
-  $('seg-facts').replaceChildren(...facts.flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v })]));
+  // Your labels first, then what the model says, then what the file name and folder tell
+  const [yours, found, files] = [(k) => !FROM_FILES.has(k) && !FROM_MODEL.has(k), (k) => FROM_MODEL.has(k), (k) => FROM_FILES.has(k)]
+    .map((test) => Object.entries(seg.labels).filter(([k]) => test(k) && !['audio_file_name', 'parent_directory'].includes(k)).map(([k, v]) => [nice(k), v]));
+  const said = seg.predictions.length ? seg.predictions.map(([name, score], i) => [i ? '' : 'predictions', `${name} ${score.toFixed(3)}`]) : [['predictions', `none above ${state.settings.classifier_threshold}`]];
+  $('seg-facts').replaceChildren(...[yours, [...said, ...found], files].filter((group) => group.length).flatMap((group, g) => group.flatMap(([k, v], i) => {
+    const first = g && !i ? 'group' : '';
+    return [el('dt', { className: first, textContent: k }), el('dd', { className: first, textContent: v })];
+  })));
+}
+// The windows before and after, in the order of the recordings. It also opens the map to the keyboard
+const stepWindow = (by) => { const model = $('ex-model').value; showSegment(model, state.chosen?.model === model ? state.chosen.index + by : 0); };
+
+// A line over the spectrogram follows the sound
+function movePlayhead() {
+  const audio = $('seg-audio'), line = $('seg-playhead'), size = $('seg-spec')._fullLayout?._size;
+  line.hidden = !(size && audio.duration > 0 && (!audio.paused || audio.currentTime > 0) && !audio.ended);
+  if (line.hidden) return;
+  Object.assign(line.style, { left: `${size.l + size.w * (audio.currentTime / audio.duration)}px`, top: `${size.t}px`, height: `${size.h}px` });
+  if (!audio.paused) requestAnimationFrame(movePlayhead);
 }
 
 async function drawCompare() {
   const models = state.summary.models.map((m) => m.name);
   const all = await Promise.all(models.map((m) => getPoints(m).catch(() => null)));
   const usable = models.filter((_, i) => all[i]);
-  const common = usable.length ? Object.keys(all[models.indexOf(usable[0])].labels).filter((k) => usable.every((m) => k in state.points[m].labels)) : [];
-  if (!common.includes($('cmp-label').value)) fillSelect($('cmp-label'), common, store.get('label', 'default_classifier'), nice);
+  const common = usable.length ? Object.keys(state.points[usable[0]].labels).filter((k) => usable.every((m) => k in state.points[m].labels)) : [];
+  if (!common.includes($('cmp-label').value)) fillLabels($('cmp-label'), common);
   $('cmp-annotated-wrap').hidden = !usable.some((m) => state.points[m].annotated.some((a) => !a));
   const grid = $('cmp-grid');
-  if (grid.children.length !== usable.length) grid.replaceChildren(...usable.map((m) => el('div', { className: 'card' }, el('h3', { textContent: state.models[m]?.title ?? m }), el('div', { className: 'plot', id: `cmp-${m}` }))));
-  const onlyAnnotated = $('cmp-annotated').checked;
-  const key = labelOrder(usable.flatMap((m) => mapLabels(state.points[m], $('cmp-label').value).filter((_, i) => !onlyAnnotated || state.points[m].annotated[i])));
+  if (grid.children.length !== usable.length) grid.replaceChildren(...usable.map((m) => el('section', { className: 'card' },
+    el('h3', {}, titleOf(m), el('span', { className: 'hint', textContent: windowsOf(m) })), el('div', { className: 'plot', id: `cmp-${m}` }))));
+  const onlyAnnotated = $('cmp-annotated').checked, label = $('cmp-label').value;
+  const plots = usable.map((m) => $(`cmp-${m}`));
+  const legend = () => drawLegend($('cmp-legend'), plots.flatMap(drawn), picks.cmp, async () => { for (const p of plots) await fadeOthers(p, picks.cmp); legend(); }, false);
   for (const m of usable) {
-    const pts = state.points[m];
-    const traces = mapTraces(pts, $('cmp-label').value, onlyAnnotated, Array.isArray(pts.z), key);
-    await Plotly.react(`cmp-${m}`, traces, plotLayout({ dragmode: 'lasso', margin: { l: 36, r: 8, t: 8, b: 30 },
-      legend: { ...plotLayout().legend, orientation: 'h', yanchor: 'top', y: -0.12, x: 0 } }), { ...PLOT_CONFIG, scrollZoom: true });
-    const plot = $(`cmp-${m}`);
+    const pts = state.points[m], plot = $(`cmp-${m}`), three = Array.isArray(pts.z);
+    showPlot(plot.id);
+    await Plotly.react(plot, mapTraces(pts, label, onlyAnnotated, three, picks.cmp, usable.map((m) => state.points[m])), { ...mapLayout(three, dragOf('cmp-drag')), uirevision: m }, plotConfig({ scrollZoom: true }));
     plot.removeAllListeners?.('plotly_selected');
     plot.on('plotly_selected', (ev) => {
       const chosen = new Set((ev?.points ?? []).map((p) => `${p.text.split('<br>')[0]}|${p.text.split('<br>')[1]}`));
-      for (const other of usable.filter((o) => o !== m)) {
-        const data = $(`cmp-${other}`).data;
-        Plotly.restyle(`cmp-${other}`, { selectedpoints: data.map((t) => (chosen.size ? t.text.map((txt, i) => (overlaps(txt, chosen) ? i : -1)).filter((i) => i >= 0) : null)) });
+      for (const other of plots.filter((o) => o !== plot)) {
+        Plotly.restyle(other, { selectedpoints: other.data.map((t) => (chosen.size ? t.text.map((txt, i) => (overlaps(txt, chosen) ? i : -1)).filter((i) => i >= 0) : null)) });
       }
     });
   }
+  legend();
 }
 // Windows of two models differ in length (5 s and 3 s), so "the same sound" means the same recording and overlapping times
 function overlaps(text, chosen) {
@@ -746,7 +975,7 @@ let shownPredictions = '';
 async function drawPredictions() {
   const model = $('pr-model').value;
   if (!model) {
-    Plotly.purge('pr-plot');
+    clearPlot('pr-plot');
     $('pr-note').textContent = 'No model of this run has predictions. Switch on "Run the built-in classifier" under Advanced settings, or tick probing with annotations, and run again.';
     return;
   }
@@ -759,13 +988,13 @@ async function drawPredictions() {
   for (const node of document.querySelectorAll('.pr-species-only')) node.hidden = view !== 'species';
   for (const node of document.querySelectorAll('.pr-activity-only')) node.hidden = view !== 'activity';
   if (!info.has_predictions && !info.has_probe) {
-    Plotly.purge('pr-plot');
+    clearPlot('pr-plot');
     $('pr-note').textContent = 'No predictions for this model. Switch on "Run the built-in classifier" under Advanced settings, or tick probing with annotations, and run again.';
     return;
   }
   let p;
-  try { p = await getPredictions(model, source.value); } catch (e) { Plotly.purge('pr-plot'); $('pr-note').textContent = `The predictions could not be read: ${e.message}`; return; }
-  if (!p || !p.bin.length) { Plotly.purge('pr-plot'); $('pr-note').textContent = source.value === 'probe' ? 'The linear probe scored no window above 0.01.' : 'No species scored above the threshold in any window.'; return; }
+  try { p = await getPredictions(model, source.value); } catch (e) { clearPlot('pr-plot'); $('pr-note').textContent = `The predictions could not be read: ${e.message}`; return; }
+  if (!p || !p.bin.length) { clearPlot('pr-plot'); $('pr-note').textContent = source.value === 'probe' ? 'The linear probe scored no window above 0.01.' : 'No species scored above the threshold in any window.'; return; }
   const key = `${model}|${source.value}`;
   if (shownPredictions !== key) { shownPredictions = key; $('pr-threshold').value = p.default ?? p.threshold; }
   if (!$('pr-threshold').value || Number($('pr-threshold').value) < p.threshold) $('pr-threshold').value = p.default ?? p.threshold;
@@ -782,17 +1011,39 @@ async function drawPredictions() {
     const row = counts.get(p.class[i]) ?? counts.set(p.class[i], new Float64Array(groups.length)).get(p.class[i]);
     row[col.get(group(p.time[p.bin[i]], p.file[p.bin[i]]))] += 1;
   }
-  const top = [...counts.entries()].map(([c, row]) => [c, row, row.reduce((a, b) => a + b, 0)]).sort((a, b) => b[2] - a[2]).slice(0, Number($('pr-top').value) || 25).reverse();
-  const layout = plotLayout({ margin: { l: 220, r: 12, t: 12, b: 90 }, height: Math.max(320, Math.min(1400, 60 + 22 * top.length + 90)) });
-  layout.xaxis.tickangle = -40;
-  layout.xaxis.type = 'category';
-  layout.yaxis.type = 'category';
-  Plotly.react('pr-plot', [{ type: 'heatmap', z: top.map(([, row]) => [...row]), x: groups, y: top.map(([c, , total]) => `${p.species[c]} (${total})`),
-    colorscale: [[0, 'rgba(0,0,0,0)'], [0.001, '#3a1c10'], [0.5, '#c2480c'], [1, '#ffd0a8']], xgap: 2, ygap: 2,
-    colorbar: { thickness: 10, title: { text: 'windows', font: { size: 11 } }, outlinewidth: 0 }, hovertemplate: '%{y}<br>%{x}: %{z} windows<extra></extra>' }], layout, PLOT_CONFIG);
+  const top = [...counts.entries()].map(([c, row]) => [c, row, row.reduce((a, b) => a + b, 0)]).sort((a, b) => b[2] - a[2]).slice(0, Number($('pr-top').value) || 25);
+  // days are named as on a calendar, with the year where it starts
+  const names = $('pr-by').value !== 'day' ? groups : groups.map((g, i) => (/^\d{4}-\d{2}-\d{2}$/.test(g) ? `${new Date(`${g}T00:00Z`).toLocaleDateString('en', { month: 'short', day: 'numeric', timeZone: 'UTC' })}<br>${g.slice(0, 4) === groups[i - 1]?.slice(0, 4) ? ' ' : g.slice(0, 4)}` : g));
+  drawGrid({ z: top.map(([, row]) => [...row].map((n) => n || null)), x: groups, names, y: top.map(([c, , total]) => `${p.species[c]} (${count(total)})`), unit: 'windows', scale: heat(),
+    hover: (species, when, n) => `${species}<br>${when}: ${n} windows` });
   $('pr-note').textContent = source.value === 'probe'
-    ? `Windows in which ${who} gave a class a score of ${threshold} or more, out of ${p.bins} windows. The probe knows only your annotated classes, and it labels every window as one of them, so a high score in a window with none of them is a false alarm.`
-    : `Windows in which ${who} gave a confidence score of ${threshold} or more, out of ${p.bins} windows. bacpipe saved the scores above ${p.threshold}. A confidence score is not a probability, and a detection is not proof of presence.`;
+    ? `Windows in which ${who} gave a class a score of ${threshold} or more, out of ${count(p.bins)} windows. The probe knows only your annotated classes, and it labels every window as one of them, so a high score in a window with none of them is a false alarm.`
+    : `Windows in which ${who} gave a confidence score of ${threshold} or more, out of ${count(p.bins)} windows. bacpipe saved the scores above ${p.threshold}. A confidence score is not a probability, and a detection is not proof of presence.`;
+}
+
+// The ink, dark or light, that reads best on a colour of the scale
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const luminance = (c) => { const [r, g, b] = c.map((v) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+function inkOn(colours, at) {
+  const k = Math.max(1, colours.findIndex(([stop]) => at <= stop)), [[a, from], [b, to]] = [colours[k - 1], colours[k]].map(([stop, hex]) => [stop, rgb(hex)]);
+  return luminance(from.map((v, i) => v + ((to[i] - v) * (at - a)) / (b - a))) > 0.179 ? '#000000' : '#ffffff';
+}
+// Counts in a grid, with the columns named at the top as in a table. Each cell holds its number where there is room
+// for it, and a scale stands beside the grid where there is not.
+function drawGrid({ z, x, y, names = x, unit, scale: colours, hover, title }) {
+  showPlot('pr-plot');
+  const letters = (list) => Math.max(...list.map((v) => String(v).split('<br>')[0].length)), wide = ($('pr-plot').clientWidth - 220) / x.length;
+  const numbers = wide >= 34, upright = letters(names) * 7 < wide, long = letters(x), most = Math.max(1, ...z.flat());
+  plotHeight('pr-plot', 24 * y.length + (upright ? 48 : 48 + Math.min(190, long * 5.2)) + (title ? 18 : 0));
+  const layout = plotLayout({ margin: { l: 8, r: numbers ? 8 : 70, t: 8, b: 8 } });
+  const every = Math.ceil(18 / wide), shown = x.map((_, i) => i).filter((i) => i % every === 0), plain = { showgrid: false, showline: false, ticks: '', automargin: true, fixedrange: true };
+  Object.assign(layout.xaxis, plain, { side: 'top', range: [-0.5, x.length - 0.5], tickvals: shown, ticktext: shown.map((i) => (upright ? names : x)[i]), tickangle: upright ? 0 : -40, ...(title ? { title: { ...layout.xaxis.title, text: title, standoff: 6 } } : {}) });
+  Object.assign(layout.yaxis, plain, { range: [y.length - 0.5, -0.5], tickvals: y.map((_, i) => i), ticktext: y, ticksuffix: '  ' });
+  const cells = z.flatMap((row, r) => row.map((n, c) => [c, r, n])).filter(([, , n]) => n != null);
+  return Plotly.react('pr-plot', [{ type: 'heatmap', z, zmin: 0, zmax: most, colorscale: colours, xgap: 2, ygap: 2, hoverongaps: false, showscale: !numbers, text: z.map((row, r) => row.map((n, c) => hover(y[r], x[c], n))), hovertemplate: '%{text}<extra></extra>',
+    colorbar: { thickness: 10, title: { text: unit, font: { size: 12 } }, outlinewidth: 0, tickfont: { color: css('--muted') } } },
+  ...(numbers ? [{ type: 'scatter', mode: 'text', hoverinfo: 'skip', x: cells.map(([a]) => a), y: cells.map(([, b]) => b), text: cells.map(([, , n]) => count(n)),
+    textfont: { family: css('--mono'), size: 12, color: cells.map(([, , n]) => (n ? inkOn(colours, n / most) : css('--muted'))) } }] : [])], layout, plotConfig());
 }
 
 // bacpipe's presence heatmap (visualize_predictions.py): for one species, or all together, the windows above the
@@ -801,7 +1052,7 @@ function drawActivity(p, threshold, who) {
   const isDated = (t) => /^\d{4}-\d{2}-\d{2}_\d{2}/.test(t);                // windows of files without a date are left out
   const dated = p.time.filter(isDated).length;
   if (dated < p.time.length / 2) {
-    Plotly.purge('pr-plot');
+    clearPlot('pr-plot');
     $('pr-note').textContent = 'The file names of these recordings hold no date and time (such as 20250615_045602), so there is no activity by hour to show. Use "species by time", grouped by recording.';
     return;
   }
@@ -824,23 +1075,67 @@ function drawActivity(p, threshold, who) {
     if (isDated(t)) grid[at.get(rowOf(t))][Number(t.slice(11, 13))] += 1;
   }
   const hours = Array.from({ length: 24 }, (_, h) => h);
-  const layout = plotLayout({ margin: { l: 96, r: 12, t: 12, b: 50 }, height: Math.max(300, Math.min(1200, 90 + 22 * rows.length)) });
-  layout.xaxis = { ...layout.xaxis, title: { text: 'hour of day' }, tickvals: [0, 3, 6, 9, 12, 15, 18, 21, 23], range: [-0.5, 23.5] };
-  layout.yaxis = { ...layout.yaxis, type: 'category', autorange: 'reversed' };
-  const name = species === null ? 'all species' : p.species[species];
-  Plotly.react('pr-plot', [{ type: 'heatmap', z: grid, x: hours, y: rows, zmin: 0, xgap: 1, ygap: 1, hoverongaps: false,
-    colorscale: [[0, '#3a1c10'], [0.5, '#c2480c'], [1, '#ffd0a8']],
-    colorbar: { thickness: 10, title: { text: species === null ? 'detections' : 'windows', font: { size: 11 } }, outlinewidth: 0 },
-    hovertemplate: `%{y}, %{x} h: %{z} ${species === null ? 'detections' : 'windows'}<extra>${name}</extra>` }], layout, PLOT_CONFIG);
+  const name = species === null ? 'all species' : p.species[species], unit = species === null ? 'detections' : 'windows';
+  // 0, sound without a detection, has a grey of its own, so that it is neither nothing recorded nor a few detections
+  drawGrid({ z: grid, x: hours, y: rows, unit, scale: [[0, css('--line')], [0.0001, css('--heat-low')], [0.5, css('--heat-mid')], [1, css('--heat-high')]], title: 'hour of day',
+    hover: (when, hour, n) => `${name}<br>${when}, ${hour} h: ${n} ${unit}` });
   $('pr-note').textContent = `${species === null ? 'Detections of all species together (a window with two species counts twice)' : `Windows with ${name}`} at a score of ${threshold} or more from ${who}, in each hour of each ${$('pr-rows').value}. An empty cell means nothing was recorded then, and 0 means there was sound but no detection.${
     p.source === 'probe' ? ' The probe knows only your annotated classes and puts every window into one of them, so windows with none of them are counted too: compare with the built-in classifier, and listen.' : ''}`;
 }
 
+const colourOf = (model) => look(state.summary.models.findIndex((m) => m.name === model)).colour;      // a model keeps its colour in every chart
+const modelKey = (model) => { const mark = el('span', { className: 'mark' }); mark.style.setProperty('--c', colourOf(model)); return el('span', {}, mark, titleOf(model)); };
+const fixed = (v, digits = 3) => (v == null || !Number.isFinite(Number(v)) ? '–' : Number(v).toFixed(digits));
+
+const short = (v) => v.toFixed(2).replace(/^-(0\.00)$/, '$1');
+// Scores as bars, one row per label and one bar per model, each with its score at its end
+function drawBars(id, labels, series, { ticks = [[0, '0'], [0.5, '0.5'], [1, '1']], hover }) {
+  showPlot(id);
+  $(id).previousElementSibling.replaceChildren(...(series.length > 1 ? series.map(({ model }) => modelKey(model)) : []));
+  const row = 14 * series.length + 14, least = Math.min(0, ...series.flatMap((s) => s.values.filter((v) => v != null)));
+  plotHeight(id, row * labels.length + 38);
+  // a score under zero is written on the left of its bar, so the axis starts early enough for it
+  const wide = Math.max(160, $(id).clientWidth - 24 - 7.2 * Math.max(...labels.map((l) => l.length))), end = 1.05 + 40 / wide, start = least < 0 ? least - (44 / wide) * end : 0;
+  const layout = plotLayout({ barmode: 'group', bargap: 14 / row, bargroupgap: 0.15, margin: { l: 8, r: 8, t: 4, b: 28 } });
+  Object.assign(layout.xaxis, { range: [start, end], tickvals: ticks.map(([v]) => v), ticktext: ticks.map(([, name]) => name), fixedrange: true });
+  Object.assign(layout.yaxis, { type: 'category', autorange: 'reversed', showgrid: false, showline: false, ticks: '', automargin: true, fixedrange: true, ticksuffix: '  ', tickfont: { color: css('--text'), size: 13 } });
+  return Plotly.react(id, series.map(({ model, values, customdata }) => ({ type: 'bar', orientation: 'h', name: titleOf(model), y: labels, x: values, customdata, marker: { color: colourOf(model) },
+    text: values.map((v) => (v == null ? '' : short(v))), textposition: 'outside', textangle: 0, cliponaxis: false, textfont: { family: css('--mono'), size: 12, color: css('--muted') }, hovertemplate: `${hover}<extra>%{fullData.name}</extra>` })),
+  layout, plotConfig({ displayModeBar: false }));
+}
+
+// More numbers in a small table, with a column for each model
+const figures = (models, rows) => el('div', { className: 'scroll-x' }, el('table', { className: 'figures' }, el('thead', {}, el('tr', {}, el('td'), models.map((m) => el('th', { scope: 'col', textContent: titleOf(m.name) })))),
+  el('tbody', {}, rows.map(([name, of]) => el('tr', {}, el('th', { scope: 'row', textContent: name }), models.map((m) => el('td', { textContent: of(m) })))))));
+
+// The answer first: one score of each test, for the models side by side
+function drawBoard() {
+  const models = state.summary.models, main = state.summary.label_column ?? 'species', one = (m) => m.benchmark?.shared?.length === 1;
+  const rows = [
+    ['Clusters', `match with your ${nice(main)} labels (AMI)`, (m) => m.clustering?.AMI?.[`${main}-kmeans`]],
+    ['Linear probe', 'macro accuracy', (m) => m.probing?.linear?.overall?.macro_accuracy],
+    ['kNN probe', 'macro accuracy', (m) => m.probing?.knn?.overall?.macro_accuracy],
+    ['Built-in classifier', 'macro F1', (m) => m.benchmark?.report?.['macro avg']?.['f1-score']],
+    ['Built-in classifier', 'mean average precision', (m) => (one(m) ? 'needs two species' : m.benchmark?.map)],       // 1 by construction with one species
+  ].map(([test, score, of]) => [test, score, models.map(of)]).filter(([, , values]) => values.some((v) => v != null));
+  $('ev-board-card').hidden = !rows.length;
+  const cell = (v, m) => {
+    if (typeof v !== 'number') return el('td', { className: 'hint', textContent: v ?? 'not run' });
+    const meter = el('span', { className: 'meter' });
+    meter.style.setProperty('--c', colourOf(m.name)); meter.style.setProperty('--v', Math.min(1, Math.max(0, v)));
+    return el('td', {}, el('span', { className: 'score' }, fixed(v, 2), meter));
+  };
+  $('ev-board').tHead.replaceChildren(el('tr', {}, el('th', { textContent: 'From 0 to 1, higher is better' }), models.map((m) => el('th', { scope: 'col' }, el('span', { className: 'keys' }, modelKey(m.name))))));
+  $('ev-board').tBodies[0].replaceChildren(...rows.map(([test, score, values]) => el('tr', {}, el('th', { scope: 'row' }, `${test} `, el('span', { textContent: score })), values.map((v, i) => cell(v, models[i])))));
+}
+
 function drawEvaluation() {
+  drawBoard();
   drawBenchmark();
   const models = state.summary.models;
   const withClust = models.filter((m) => m.clustering);
-  if (!withClust.length) { Plotly.purge('ev-clust-plot'); $('ev-clust-plot').textContent = ''; $('ev-clust-note').textContent = 'No clustering yet. Tick "clustering" under Run settings, and run.'; }
+  $('ev-groups').closest('.toolbar').hidden = !withClust.length;
+  if (!withClust.length) { clearPlot('ev-clust-plot'); $('ev-clust-note').textContent = 'No clustering yet. Tick "clustering" under Run settings, and run.'; }
   else {
     // bacpipe's keys are "<grouping>-<label>": the k-means clusters against each label ("kmeans-time_of_day"), and
     // each annotated label against the others ("species-time_of_day"). k-means against an annotated label is stored
@@ -870,25 +1165,24 @@ function drawEvaluation() {
     }
     $('ev-annotated-wrap').hidden = annotated.size === 0;
     const what = groups === 'annotations' ? `your ${nice(mainLabel)} annotations` : 'k-means';
-    Plotly.react('ev-clust-plot', withClust.map((m, i) => ({ type: 'bar', name: state.models[m.name]?.title ?? m.name, x: labels.map((l) => (annotated.has(l) ? `${nice(l)} (annotated)` : nice(l))),
-      y: labels.map((l) => scoreOf(m.clustering[metric], l) ?? null), marker: { color: PALETTE[i] }, hovertemplate: `${what} against %{x}: ${metric} %{y:.3f}<extra>%{fullData.name}</extra>` })),
-    plotLayout({ barmode: 'group', margin: { l: 50, r: 8, t: 8, b: 110 }, yaxis: { ...plotLayout().yaxis, title: { text: metric === 'AMI' ? 'adjusted mutual information' : 'adjusted Rand index' }, range: [-0.1, 1.02] } }), PLOT_CONFIG);
+    drawBars('ev-clust-plot', labels.map((l) => (annotated.has(l) ? `${nice(l)} (yours)` : nice(l))), withClust.map((m) => ({ model: m.name, values: labels.map((l) => scoreOf(m.clustering[metric] ?? {}, l) ?? null) })),
+      { ticks: [[0, '0, chance'], [0.5, '0.5'], [1, '1, the same']], hover: `${what} against %{y}: ${metric} %{x:.3f}` });
     $('ev-clust-note').textContent = groups === 'annotations'
       ? `How well your ${nice(mainLabel)} annotations go with each other label: a high bar means a class is tied to a site, an hour or a date, as the bacpipe paper describes. These scores do not depend on the model's embeddings, only on which windows each model's ground truth covers.`
-      : `How well the k-means clusters of the embeddings match each label: 1 is the same grouping, 0 is what chance gives.${annotated.size ? ' An annotated label is the strongest test. Labels from file names and folders show what else the embeddings are organised by.' : ''} bacpipe does not seed k-means, so the scores change a little between runs.`;
+      : `How well the k-means clusters of the embeddings match each label.${annotated.size ? ' A label of yours is the strongest test. Labels from file names and folders show what else the embeddings are organised by.' : ''} bacpipe does not seed k-means, so the scores change a little between runs.`;
   }
   const kind = $('ev-probe').value;
   const withProbe = models.filter((m) => m.probing?.[kind]);
-  if (!withProbe.length) { Plotly.purge('ev-probe-plot'); $('ev-probe-plot').textContent = ''; $('ev-probe-note').textContent = 'No probing yet. It needs an annotations.csv file in the recordings folder, and "probing" ticked under Run settings.'; return; }
+  $('ev-probe').closest('.toolbar').hidden = !models.some((m) => m.probing?.linear || m.probing?.knn);
+  if (!withProbe.length) { clearPlot('ev-probe-plot'); $('ev-probe-note').textContent = 'No probing yet. It needs an annotations.csv file in the recordings folder, and "probing" ticked under Run settings.'; return; }
   const classes = [...new Set(withProbe.flatMap((m) => Object.keys(m.probing[kind].per_class_accuracy ?? {})))];
-  Plotly.react('ev-probe-plot', withProbe.map((m, i) => ({ type: 'bar', name: state.models[m.name]?.title ?? m.name, x: classes,
-    y: classes.map((c) => m.probing[kind].per_class_accuracy?.[c]), marker: { color: PALETTE[i] }, customdata: classes.map((c) => m.probing[kind].items_per_class?.[c] ?? 0),
-    hovertemplate: '%{x}: %{y:.2f} on %{customdata} test windows<extra>%{fullData.name}</extra>' })),
-  plotLayout({ barmode: 'group', margin: { l: 50, r: 8, t: 8, b: 90 }, yaxis: { ...plotLayout().yaxis, title: { text: 'accuracy per class' }, range: [0, 1.02] } }), PLOT_CONFIG);
-  $('ev-probe-note').replaceChildren(...withProbe.map((m) => {
-    const o = m.probing[kind].overall ?? {}, n = Object.values(m.probing[kind].items_per_class ?? {}).reduce((a, b) => a + b, 0);
-    return el('p', { textContent: `${state.models[m.name]?.title ?? m.name}: ${Object.entries(o).map(([k, v]) => `${nice(k)} ${Number(v).toFixed(3)}`).join(' · ')} on ${n} test windows.` });
-  }), el('p', { textContent: 'With few test windows these numbers are noisy. Windows from one recording are in both the training and the test part, which flatters the scores.' }));
+  drawBars('ev-probe-plot', classes, withProbe.map((m) => ({ model: m.name, values: classes.map((c) => m.probing[kind].per_class_accuracy?.[c] ?? null), customdata: classes.map((c) => m.probing[kind].items_per_class?.[c] ?? 0) })),
+    { hover: '%{y}: accuracy %{x:.2f} on %{customdata} test windows' });
+  const NAMES = { macro_accuracy: 'macro accuracy', micro_accuracy: 'micro accuracy', auc: 'AUC', macro_f1: 'macro F1', micro_f1: 'micro F1' };
+  const scores = [...new Set(withProbe.flatMap((m) => Object.keys(m.probing[kind].overall ?? {})))];
+  $('ev-probe-note').replaceChildren(figures(withProbe, [...scores.map((s) => [NAMES[s] ?? nice(s), (m) => fixed(m.probing[kind].overall?.[s])]),
+    ['test windows', (m) => count(Object.values(m.probing[kind].items_per_class ?? {}).reduce((a, b) => a + b, 0))]]),
+  el('p', { textContent: 'The bars show the accuracy for each class. With few test windows these numbers are noisy. Windows from one recording are in both the training and the test part, which flatters the scores.' }));
 }
 
 // The benchmark of each model's own classifier against the annotations (bacpipe's benchmark(), run by EMBERIZA).
@@ -902,17 +1196,16 @@ function drawBenchmark() {
   $('bench-run').title = canRun ? '' : !state.summary.annotations ? 'Choose the recordings with their annotations.csv again (step 1)' : 'The built-in classifier did not run';
   $('bench-names').hidden = !models.some((m) => m.benchmark?.names);
   const notes = [];
-  for (const m of models.filter((x) => x.benchmark?.error)) notes.push(el('p', { className: 'warn', textContent: `${state.models[m.name]?.title ?? m.name}: ${m.benchmark.error}` }));
+  for (const m of models.filter((x) => x.benchmark?.error)) notes.push(el('p', { className: 'warn', textContent: `${titleOf(m.name)}: ${m.benchmark.error}` }));
+  $('bench-metric').closest('label').hidden = !done.length;
   if (!done.length) {
-    Plotly.purge('bench-plot');
-    $('bench-plot').hidden = true;
+    clearPlot('bench-plot');
     notes.push(el('p', { textContent: !state.summary.annotations && !models.some((m) => m.benchmark)
       ? 'The benchmark needs your annotations.csv. Choose the recordings with it in step 1, then run, or press Run the benchmark after choosing them.'
       : 'Not run yet. Tick "Benchmark the classifier" before a run, or press Run the benchmark.' }));
     $('bench-note').replaceChildren(...notes);
     return;
   }
-  $('bench-plot').hidden = false;
   const metric = $('bench-metric').value;
   // your label -> the class of each model it was scored as
   const classOf = (m, label) => m.benchmark.renamed?.[label] ?? label;
@@ -922,28 +1215,46 @@ function drawBenchmark() {
     if (!row) return null;
     return metric === 'ap' ? m.benchmark.average_precision?.[cls] ?? null : row[metric];
   };
-  Plotly.react('bench-plot', done.map((m, i) => ({ type: 'bar', name: state.models[m.name]?.title ?? m.name, x: labels, y: labels.map((l) => value(m, l)),
-    customdata: labels.map((l) => [classOf(m, l), m.benchmark.report[classOf(m, l)]?.support ?? 0, m.benchmark.detections?.[classOf(m, l)] ?? 0]),
-    marker: { color: PALETTE[models.indexOf(m)] ?? PALETTE[i] },
-    hovertemplate: '%{x}<br>as %{customdata[0]}<br>%{y:.3f} · %{customdata[1]} annotated windows, %{customdata[2]} detected<extra>%{fullData.name}</extra>' })),
-  plotLayout({ barmode: 'group', margin: { l: 50, r: 8, t: 8, b: 90 }, yaxis: { ...plotLayout().yaxis, title: { text: { 'f1-score': 'F1', precision: 'precision', recall: 'recall', ap: 'average precision' }[metric] }, range: [0, 1.02] } }), PLOT_CONFIG);
+  drawBars('bench-plot', labels, done.map((m) => ({ model: m.name, values: labels.map((l) => value(m, l)),
+    customdata: labels.map((l) => [classOf(m, l), m.benchmark.report[classOf(m, l)]?.support ?? 0, m.benchmark.detections?.[classOf(m, l)] ?? 0]) })),
+  { hover: '%{y}<br>as %{customdata[0]}<br>%{x:.3f} · %{customdata[1]} annotated windows, %{customdata[2]} detected' });
+  notes.push(figures(done, [['micro F1', (m) => fixed(m.benchmark.report['micro avg']?.['f1-score'])], ['macro F1', (m) => fixed(m.benchmark.report['macro avg']?.['f1-score'])], ['mAP', (m) => fixed(m.benchmark.map)],
+    ['annotated windows', (m) => `${count(m.benchmark.annotated_windows)} of ${count(m.benchmark.windows)}`], ['scores above', (m) => String(m.benchmark.threshold)]]));
   for (const m of done) {
-    const b = m.benchmark, r = b.report, title = state.models[m.name]?.title ?? m.name;
-    const avg = (k) => (r[k] ? `${k} F1 ${r[k]['f1-score'].toFixed(3)}` : null);
-    notes.push(el('p', { textContent: `${title}: ${[avg('micro avg'), avg('macro avg'), b.map != null ? `mAP ${b.map.toFixed(3)}` : null].filter(Boolean).join(' · ')}, on ${b.annotated_windows} annotated windows of ${b.windows}, counting the scores above ${b.threshold}.` }));
+    const b = m.benchmark, title = titleOf(m.name);
     if (b.shared?.length === 1) notes.push(el('p', { className: 'warn', textContent: `${title} was scored on one species only, ${b.shared[0]}. Every window bacpipe scores then holds it, so precision and average precision are 1 by construction. Only the recall says something here.` }));
     if (b.undetected?.length) notes.push(el('p', { textContent: `${title} never detected ${b.undetected.map((u) => `${u.label}${u.class !== u.label ? ` (${u.class})` : ''}, ${u.windows} annotated window${u.windows === 1 ? '' : 's'}`).join(' · ')}. bacpipe leaves such species out of its report instead of counting them as missed. Lowering "Keep confidence scores above" and running again keeps more of the classifier's scores.` }));
     if (b.not_a_class?.length) notes.push(el('p', { className: 'warn', textContent: `Not a class of ${title}: ${b.not_a_class.map((u) => u.label).join(', ')}. See Species names.` }));
   }
-  if (done.some((m) => m.benchmark.aligned)) notes.push(el('p', { className: 'hint', textContent: "Some recordings have no annotation. bacpipe's own benchmark stops on such a dataset. EMBERIZA put each annotation on its window, and the result is the one bacpipe would give." }));
+  if (done.some((m) => m.benchmark.aligned)) notes.push(el('p', { textContent: "Some recordings have no annotation. bacpipe's own benchmark stops on such a dataset. EMBERIZA put each annotation on its window, and the result is the one bacpipe would give." }));
   $('bench-note').replaceChildren(...notes);
 }
 
+// bacpipe's folders as they are on disk. What a folder holds is listed when it is opened, as there can be thousands of files
+const FOLDERS = { embeddings: 'the numbers of every window, one file per recording', dim_reduced_embeddings: 'the maps', evaluations: 'labels, predictions, clustering, probing and the benchmark', logs: 'the settings of each run' };
 async function drawFiles() {
-  const files = await call('listing', { dataset: state.dataset });
-  const total = files.reduce((s, f) => s + f.bytes, 0);
-  $('files-note').textContent = `${files.length} files, ${fmtBytes(total)}, in bacpipe's layout: bacpipe_results/${state.dataset}/. bacpipe can open this folder with already_computed: True.`;
-  $('files-table').tBodies[0].replaceChildren(...files.map((f) => el('tr', {}, el('td', { textContent: f.path }), el('td', { className: 'num', textContent: fmtBytes(f.bytes) }))));
+  const dataset = state.summary.dataset, files = await call('listing', { dataset });
+  $('files-note').textContent = `${count(files.length)} files, ${fmtBytes(files.reduce((s, f) => s + f.bytes, 0))}, in bacpipe's layout: bacpipe_results/${dataset}/. bacpipe can open this folder with already_computed: True.`;
+  const folder = () => ({ folders: new Map(), files: [], bytes: 0, n: 0 }), root = folder();
+  for (const { path, bytes } of files) {
+    const parts = path.split('/'), name = parts.pop();
+    let at = root;
+    for (const part of parts) {
+      if (!at.folders.has(part)) at.folders.set(part, folder());
+      at = at.folders.get(part);
+      at.bytes += bytes; at.n += 1;
+    }
+    at.files.push({ name, bytes });
+  }
+  const list = (at, top) => [...[...at.folders].map(([name, inner]) => {
+    while (!inner.files.length && inner.folders.size === 1) { const [[next, deeper]] = inner.folders; name += `/${next}`; inner = deeper; }      // a folder with only a folder in it
+    const box = el('div'), about = top ? FOLDERS[name.split('/')[0]] : null;
+    const details = el('details', {}, el('summary', {}, `${name}/`, about ? el('span', { className: 'about-folder', textContent: about }) : null,
+      el('span', { className: 'size', textContent: `${count(inner.n)} file${inner.n === 1 ? '' : 's'}, ${fmtBytes(inner.bytes)}` })), box);
+    details.ontoggle = () => { if (details.open && !box.children.length) box.append(...list(inner)); };
+    return details;
+  }), ...at.files.map(({ name, bytes }) => el('div', { className: 'leaf' }, el('span', { className: 'name', textContent: name }), el('span', { className: 'size', textContent: fmtBytes(bytes) })))];
+  $('files-tree').replaceChildren(...list(root, true));
 }
 
 const drawers = { explore: drawExplore, compare: drawCompare, predictions: drawPredictions, evaluation: drawEvaluation, files: drawFiles, log: () => {}, about: () => {}, glossary: () => {} };
@@ -952,8 +1263,9 @@ let currentTab = 'explore', returnTab = 'explore';
 function showTab(name) {
   currentTab = name;
   if (!STANDALONE.has(name)) returnTab = name;
-  for (const tab of document.querySelectorAll('.tabs [role="tab"]')) tab.setAttribute('aria-selected', String(tab.dataset.tab === name));
+  for (const tab of document.querySelectorAll('.tabs [role="tab"]')) { tab.setAttribute('aria-selected', String(tab.dataset.tab === name)); tab.tabIndex = tab.dataset.tab === returnTab ? 0 : -1; }
   for (const panel of document.querySelectorAll('.panel')) panel.hidden = panel.id !== `panel-${name}`;
+  for (const id of STANDALONE) { if (id === name) $(`${id}-link`).setAttribute('aria-current', 'page'); else $(`${id}-link`).removeAttribute('aria-current'); }
   $('welcome').hidden = Boolean(state.summary) || STANDALONE.has(name);
   if (!$('welcome').hidden) restart();
   const draw = drawers[name];
@@ -962,11 +1274,11 @@ function showTab(name) {
 function redrawAll() {
   const spec = $('seg-spec');
   if (spec?.data) {                  // the selected window keeps its spectrogram: only the theme's colours change
-    const old = spec.layout, layout = plotLayout({ margin: old.margin, height: old.height });
-    layout.xaxis.title = { text: old.xaxis.title?.text }; layout.yaxis.title = { text: old.yaxis.title?.text };
-    Plotly.react(spec, spec.data, layout, { ...PLOT_CONFIG, displayModeBar: false });
+    const old = spec.layout, layout = plotLayout({ margin: old.margin });
+    for (const axis of ['xaxis', 'yaxis']) Object.assign(layout[axis], { title: { text: old[axis].title?.text, standoff: 6 }, fixedrange: true });
+    Plotly.react(spec, spec.data, layout, plotConfig({ displayModeBar: false }));
   }
-  for (const id of ['ex-plot', 'pr-plot', 'ev-clust-plot', 'ev-probe-plot', 'bench-plot']) if ($(id)?.data) Plotly.purge(id);
+  for (const id of ['ex-plot', 'pr-plot', 'ev-clust-plot', 'ev-probe-plot', 'bench-plot']) if ($(id)?.data) { $(id).querySelector('canvas.fly')?.remove(); Plotly.purge(id); }
   $('cmp-grid').replaceChildren();
   showTab(currentTab);
 }
@@ -983,7 +1295,7 @@ async function startAnew(deleteSaved) {
     await call('clear');
     if (deleteSaved) state.existing = await call('removeAll');
   } catch (e) { showAlert(`Not everything could be cleared: ${e.message}`); }
-  Object.assign(state, { summary: null, files: [], dataset: null, points: {}, annotations: null, selection: new Set(), flown: new Set() });
+  Object.assign(state, { summary: null, files: [], dataset: null, points: {}, annotations: null, selection: new Set(), flown: new Set(), chosen: null });
   for (const k of Object.keys(predictions)) delete predictions[k];
   shownPredictions = '';
   store.set('last', null);
@@ -997,6 +1309,7 @@ async function startAnew(deleteSaved) {
   $('drop').querySelector('.drop-title').textContent = 'Drop a folder of recordings';
   $('folder-input').value = ''; $('files-input').value = '';
   $('results').hidden = true;
+  foldForm();
   showAlert('');
   returnTab = 'explore';
   showTab('explore');
@@ -1009,26 +1322,22 @@ function showResults(summary) {
   state.summary = summary;
   state.points = {};
   for (const k of Object.keys(predictions)) delete predictions[k];
+  state.chosen = null;
+  clearSelection();
+  $('seg').hidden = true; $('seg-empty').hidden = false;
+  $('seg-previous').disabled = true; $('seg-next').disabled = false;
   $('results').hidden = false;
   $('welcome').hidden = true;
-  const windows = summary.models.reduce((s, m) => s + m.embeddings, 0);
-  const tiles = [[summary.dataset, 'dataset'], [String(Math.max(...summary.models.map((m) => m.files))), 'recordings'],
-    [fmtTime(Math.max(...summary.models.map((m) => m.seconds))), 'of sound'], [windows.toLocaleString('en'), 'embeddings'],
-    ...summary.models.map((m) => [`${m.embeddings.toLocaleString('en')} × ${m.embedding_size}`, `${state.models[m.name]?.title ?? m.name}, ${m.segment_s} s windows`])];
-  $('stats').replaceChildren(...tiles.map(([v, l], i) => {
-    const value = el('div', { className: `value${v.length > 11 ? ' long' : ''}`, title: v });
-    countUp(value, v);
-    const tile = el('div', { className: 'stat' }, value, el('div', { className: 'label', textContent: l }));
-    tile.style.setProperty('--i', i);
-    return tile;
-  }));
+  foldForm();
+  $('stats').replaceChildren(el('strong', { textContent: summary.dataset }),
+    el('span', { textContent: `${count(Math.max(...summary.models.map((m) => m.files)))} recordings, ${fmtTime(Math.max(...summary.models.map((m) => m.seconds)))}` }));
   state.flown = new Set();
   $('failed').hidden = !summary.failed.length;
   if (summary.failed.length) $('failed').replaceChildren(el('strong', { textContent: `${summary.failed.length} recording${summary.failed.length === 1 ? ' was' : 's were'} skipped: ` }),
     summary.failed.slice(0, 20).map((f) => `${f.file} (${f.reason})`).join(' · '));
   const names = summary.models.map((m) => m.name);
-  fillSelect($('ex-model'), names, $('ex-model').value, (m) => state.models[m]?.title ?? m);
-  fillSelect($('pr-model'), names.filter((n) => { const m = summary.models.find((x) => x.name === n); return m.has_predictions || m.has_probe; }), $('pr-model').value, (m) => state.models[m]?.title ?? m);
+  fillSelect($('ex-model'), names, $('ex-model').value, titleOf);
+  fillSelect($('pr-model'), names.filter((n) => { const m = summary.models.find((x) => x.name === n); return m.has_predictions || m.has_probe; }), $('pr-model').value, titleOf);
   $('ex-label').replaceChildren();
   $('cmp-label').replaceChildren();
   $('tab-compare').hidden = names.length < 2;
@@ -1054,22 +1363,30 @@ function applyTheme(theme) {
 document.documentElement.dataset.theme = store.get('theme', 'dark');
 const restart = embeddingField($('constellation'), () => !$('welcome').hidden);
 $('theme').onclick = () => { applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); restart(); };
-const tour = () => { if (currentTab === 'about') showTab(returnTab); startTour(); };
+// The tour points at the form too, so the form is shown while it lasts
+const tour = () => { if (STANDALONE.has(currentTab)) showTab(returnTab); $('layout').classList.remove('folded'); startTour(undefined, foldForm); };
+$('alert-close').onclick = () => showAlert('');
 $('tour-start').onclick = tour;
 $('tour-again').onclick = tour;
 $('about-back').onclick = () => showTab(returnTab);
 $('advanced').open = store.get('advanced-open', false);
 $('advanced').ontoggle = () => store.set('advanced-open', $('advanced').open);
-if (!tourSeen() && !location.hash.includes('notour')) setTimeout(() => { if (!document.querySelector('.tour')) startTour(); }, 700);
-$('pick-folder').onclick = () => $('folder-input').click();
+if (!tourSeen() && !location.hash.includes('notour')) setTimeout(() => { if (!document.querySelector('.tour')) tour(); }, 700);
+for (const id of ['pick-folder', 'hero-pick', 'seg-choose']) $(id).onclick = () => $('folder-input').click();
 $('pick-files').onclick = () => $('files-input').click();
-$('folder-input').onchange = (e) => setFiles(fromInput(e.target));
+$('folder-input').onchange = (e) => {
+  setFiles(fromInput(e.target));
+  if (!state.summary) toForm();
+};
 $('files-input').onchange = (e) => setFiles(fromInput(e.target));
-const drop = $('drop');
-drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
-drop.ondragleave = () => drop.classList.remove('over');
-drop.ondrop = async (e) => { e.preventDefault(); drop.classList.remove('over'); setFiles(await readDropped(e.dataTransfer.items)); };
-drop.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('folder-input').click(); } };
+// A folder can be dropped anywhere on the page
+const holdsFiles = (e) => [...(e.dataTransfer?.types ?? [])].includes('Files');
+addEventListener('dragenter', (e) => { if (holdsFiles(e) && !state.running) $('drop-anywhere').hidden = false; });
+addEventListener('dragover', (e) => { if (holdsFiles(e)) e.preventDefault(); });
+addEventListener('dragleave', (e) => { if (!e.relatedTarget) $('drop-anywhere').hidden = true; });
+addEventListener('drop', async (e) => { if (!holdsFiles(e)) return; e.preventDefault(); $('drop-anywhere').hidden = true; setFiles(await readDropped(e.dataTransfer.items)); });
+const toForm = () => { if ($('rail').offsetParent && $('rail').getBoundingClientRect().top > 0.7 * innerHeight) $('rail').scrollIntoView({ block: 'start' }); };      // in one column, the form is under the rest
+$('rail-toggle').onclick = () => { store.set('form-open', $('layout').classList.contains('folded')); foldForm(); toForm(); };
 $('run').onclick = () => { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); runPipeline(); };
 $('stop').onclick = () => { worker.postMessage({ do: 'stop' }); progress('Stopping after this batch'); };
 $('reset-settings').onclick = async () => {
@@ -1080,6 +1397,14 @@ $('export-settings').onclick = () => {
   const config = { ...state.config, models: state.chosenModels, audio_dir: state.dataset ?? '' };
   saveBlob(new Blob([`# EMBERIZA: bacpipe's config.yaml\n${toYaml(config)}\n\n# bacpipe's settings.yaml\n${toYaml(effectiveSettings())}\n`], { type: 'text/yaml' }), 'emberiza_bacpipe_options.yaml');
 };
+document.querySelector('.tabs').addEventListener('keydown', (e) => {               // the arrow keys go from tab to tab
+  const tabs = [...e.currentTarget.children].filter((tab) => !tab.hidden), at = tabs.indexOf(document.activeElement);
+  const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: tabs.length - 1 }[e.key];
+  if (at < 0 || to === undefined) return;
+  e.preventDefault();
+  const tab = tabs[(to + tabs.length) % tabs.length];
+  tab.click(); tab.focus();
+});
 for (const tab of document.querySelectorAll('[data-tab]')) tab.addEventListener('click', (e) => {
   e.preventDefault();
   if (tab.dataset.tab === 'glossary') { openGlossary(); return; }
@@ -1092,10 +1417,15 @@ $('glossary-filter').oninput = () => filterGlossary($('glossary-filter').value);
 $('glossary-back').onclick = () => showTab(returnTab);
 $('start-anew').onclick = () => { $('anew-delete').checked = false; $('anew-dialog').showModal(); };
 $('anew-dialog').onclose = () => { if ($('anew-dialog').returnValue === 'yes') startAnew($('anew-delete').checked); };
-$('ex-model').onchange = () => { $('ex-label').replaceChildren(); drawExplore(); };
-$('ex-label').onchange = () => { store.set('label', $('ex-label').value); drawExplore(); };
+$('ex-model').onchange = () => { clearSelection(); drawExplore(); };
+$('ex-label').onchange = () => { store.set('label', $('ex-label').value); picks.ex.clear(); drawExplore(); };
 $('ex-annotated').onchange = drawExplore;
-$('cmp-label').onchange = drawCompare;
+$('cmp-label').onchange = () => { picks.cmp.clear(); drawCompare(); };
+$('ex-drag').onchange = () => Plotly.relayout('ex-plot', { dragmode: dragOf('ex-drag') });
+$('cmp-drag').onchange = () => { for (const plot of $('cmp-grid').querySelectorAll('.plot')) Plotly.relayout(plot, { dragmode: dragOf('cmp-drag') }); };
+$('seg-previous').onclick = () => stepWindow(-1);
+$('seg-next').onclick = () => stepWindow(1);
+for (const what of ['play', 'pause', 'seeked', 'ended', 'emptied']) $('seg-audio').addEventListener(what, movePlayhead);
 $('cmp-annotated').onchange = drawCompare;
 for (const id of ['pr-model', 'pr-source', 'pr-view', 'pr-by', 'pr-threshold', 'pr-top', 'pr-species', 'pr-rows']) $(id).onchange = drawPredictions;
 for (const id of ['ev-probe', 'ev-metric', 'ev-annotated', 'ev-groups']) $(id).onchange = drawEvaluation;
@@ -1116,19 +1446,22 @@ $('bench-run').onclick = async () => {
     drawEvaluation();
   } catch (e) { showAlert(`The benchmark could not run: ${e.message}`); }
 };
+$('ex-clear-selection').onclick = clearSelection;
 $('ex-save-selection').onclick = async () => {
   const pts = await getPoints($('ex-model').value), label = $('ex-label').value;
   const rows = [...state.selection].sort((a, b) => a - b).map((i) => [pts.file[i].replaceAll('\\', '/'), pts.start[i], pts.end[i], pts.labels[label][i], pts.x[i], pts.y[i]].join(','));
-  saveBlob(new Blob([`audiofilename,start,end,label:${label},x,y\n${rows.join('\n')}\n`], { type: 'text/csv' }), `selection_${$('ex-model').value}_${state.dataset}.csv`);
+  saveBlob(new Blob([`audiofilename,start,end,label:${label},x,y\n${rows.join('\n')}\n`], { type: 'text/csv' }), `selection_${$('ex-model').value}_${state.summary.dataset}.csv`);
 };
 $('download').onclick = async () => {
-  try { const { blob } = await busy('Packing the results', () => call('download', { dataset: state.dataset })); saveBlob(blob, `bacpipe_results_${state.dataset}.zip`); } catch (e) { showAlert(`The ZIP could not be made: ${e.message}`); }
+  const { dataset } = state.summary;                 // what is on screen, also when another folder has been chosen since
+  try { const { blob } = await busy('Packing the results', () => call('download', { dataset })); saveBlob(blob, `bacpipe_results_${dataset}.zip`); } catch (e) { showAlert(`The ZIP could not be made: ${e.message}`); }
 };
 $('delete-results').onclick = async () => {
-  if (!(await ask(`Delete the results of "${state.dataset}" stored in this browser? Files you downloaded are kept.`, 'Delete', 'Keep'))) return;
-  state.existing = await call('remove', { dataset: state.dataset });
+  const { dataset } = state.summary;
+  if (!(await ask(`Delete the results of "${dataset}" stored in this browser? Files you downloaded are kept.`, 'Delete', 'Keep'))) return;
+  state.existing = await call('remove', { dataset });
   state.summary = null; store.set('last', null);
-  $('results').hidden = true; $('welcome').hidden = false; renderSaved(); restart(); updateAnew();
+  $('results').hidden = true; $('welcome').hidden = false; foldForm(); renderSaved(); restart(); updateAnew();
 };
 $('open-results').onclick = () => $('results-input').click();
 $('results-input').onchange = async (e) => {
