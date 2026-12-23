@@ -343,13 +343,15 @@ async function bringAudio(path) {
 
 // ---------------------------------------------------------------------------------------- the run
 
-async function run({ config, settings, gpu, benchmark }) {
+// With `clips` every file gets one embedding instead of one for each window (emberiza/clips.py)
+async function run({ config, settings, gpu, benchmark, clips }) {
   stopping = false;
+  const unit = clips ? 'clips' : 'windows';
   const t0 = performance.now();
   const cfg = { ...config, audio_dir: audioRoot ?? `/audio/${config.dataset}` };
   delete cfg.dataset;
   if (!audioRoot) py.FS.mkdirTree(cfg.audio_dir);
-  const plan = toJs(engine.configure.callKwargs(py.toPy(cfg), py.toPy({ ...settings, main_results_dir: '/results', device: 'cpu' }), {}));
+  const plan = toJs(engine.configure.callKwargs(py.toPy(cfg), py.toPy({ ...settings, main_results_dir: '/results', device: 'cpu' }), { clips: Boolean(clips) }));
   views.forget();
   const report = { models: [], backend: null, windows: 0, seconds: 0 };
   for (const model of plan.models) {
@@ -392,14 +394,14 @@ async function run({ config, settings, gpu, benchmark }) {
         await run_.session.release();
       }
       post({ type: 'log', level: 'info', text: `Timing: ${models[model].title}: reading audio ${(prepMs / 1000).toFixed(1)} s, network ${(inferMs / 1000).toFixed(1)} s, saving ${(storeMs / 1000).toFixed(1)} s` });
-      timing(`${models[model].title}: ${windows} windows embedded (${(windows / ((performance.now() - tModel) / 1000)).toFixed(2)} a second)`, tModel);
+      timing(`${models[model].title}: ${windows} ${unit} embedded (${(windows / ((performance.now() - tModel) / 1000)).toFixed(2)} a second)`, tModel);
       toJs(engine.finish_model());
       report.windows += windows;
       report.models.push({ model, windows, seconds: (performance.now() - tModel) / 1000 });
       await saveResults();
     } else {
       toJs(engine.finish_model());
-      post({ type: 'log', level: 'info', text: `${models[model].title}: these recordings were already embedded. Using the saved embeddings.` });
+      post({ type: 'log', level: 'info', text: `${models[model].title}: these ${clips ? 'clips' : 'recordings'} were already embedded. Using the saved embeddings.` });
     }
     if (stopping) throw new Error('stopped');
     status(`Reducing ${models[model].title} embeddings to ${settings.visualization_dimensions ?? 2} dimensions`);
@@ -463,7 +465,7 @@ async function open({ dataset, config, settings }) {
   const cfg = { ...config, audio_dir: audio, already_computed: true, overwrite: false };
   delete cfg.dataset;
   const plan = toJs(engine.configure.callKwargs(py.toPy(cfg), py.toPy({ ...settings, main_results_dir: '/results', device: 'cpu',
-    check_if_already_processed: true, check_if_already_dim_reduced: true }), { save_logs_too: false }));
+    check_if_already_processed: true, check_if_already_dim_reduced: true }), { save_logs_too: false, clips: undefined }));      // None in Python: of either kind
   views.forget();
   for (const model of plan.models) {
     const info = toJs(engine.start_model(model));

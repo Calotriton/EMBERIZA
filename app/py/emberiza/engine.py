@@ -20,6 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import clips as clip_rules
 from . import replay, runtime
 
 runtime.install()
@@ -28,7 +29,7 @@ import bacpipe                                                    # noqa: E402
 import torch                                                      # noqa: E402
 from bacpipe.core import workflows                                # noqa: E402
 from bacpipe.core.experiment_manager import Loader, replace_default_kwargs_with_user_kwargs, save_logs   # noqa: E402
-from bacpipe.embedding_evaluation.label_embeddings import make_set_paths_func   # noqa: E402
+from bacpipe.embedding_evaluation import label_embeddings         # noqa: E402
 from bacpipe.embedding_evaluation.visualization.visualize_embeddings import EmbedAndLabelLoader, plot_embeddings   # noqa: E402
 from bacpipe.model_pipelines.runner import Embedder               # noqa: E402
 
@@ -36,16 +37,16 @@ logger = logging.getLogger("bacpipe")
 
 # The two models, and what their files take and return (tests/test_models.py reads this from the files themselves).
 # `wanted` are the outputs bacpipe uses. Perch 2.0's file also returns a spectrogram and a spatial embedding,
-# which bacpipe reads and drops, so the page does not ask for them.
+# which bacpipe reads and drops, so the page does not ask for them. `window_s` is bacpipe's length of a window.
 MODELS = {
     "perch_v2": {
-        "title": "Perch 2.0", "file": "perch_v2/perch_v2_no_dft.onnx", "bytes": 413350933,
+        "title": "Perch 2.0", "window_s": 5.0, "file": "perch_v2/perch_v2_no_dft.onnx", "bytes": 413350933,
         "sha256": "4dcf71c18a147198545944bb5149697e89e3ad2e16637fa8f0edf6d13035a017",
         "input": "inputs", "outputs": ["embedding", "spatial_embedding", "spectrogram", "label"],
         "wanted": ["embedding", "label"],
     },
     "birdnet_v3": {
-        "title": "BirdNET+ V3.0 (preview 3.1)", "file": "birdnet_v3/model.onnx", "bytes": 541624087,
+        "title": "BirdNET+ V3.0 (preview 3.1)", "window_s": 3.0, "file": "birdnet_v3/model.onnx", "bytes": 541624087,
         "sha256": "6f58d7ffa4c33bf49c8c67ac27bc5265a940a139cb67254477997bad41efc16d",
         "input": "input", "outputs": ["predictions", "embeddings"],
         "wanted": ["predictions", "embeddings"],
@@ -53,6 +54,8 @@ MODELS = {
 }
 for _m in MODELS.values():
     replay.InferenceSession.signatures[_m["file"].rsplit("/", 1)[-1]] = (_m["input"], _m["outputs"])
+runtime.sort_paths_as_names(MODELS)
+runtime.read_dates_of_clips(label_embeddings)
 
 _SPLIT_OUT = ("audio_dir", "dim_reduction_model", "testing")
 
@@ -88,10 +91,16 @@ def _without(d, *keys):
     return {k: v for k, v in d.items() if k not in keys}
 
 
+def _not_about_dates(record):
+    """For the log of clips: bacpipe warns twice for each name without a date, and few names of clips hold one."""
+    return "Could not find a valid datetime" not in str(record.msg)
+
+
 class Engine:
     def __init__(self, model_base_path):
         self.model_base_path = Path(model_base_path)
         self.kwargs, self.loaders, self.failed, self._after = None, {}, [], {}
+        self.clips, self._clips = False, {}
         self._embed = self._loader = self._kwargs = self._model = None
 
     # ------------------------------------------------------------------ settings
@@ -101,12 +110,19 @@ class Engine:
         """bacpipe's own config.yaml and settings.yaml, as shipped."""
         return {"config": dict(vars(bacpipe.config)), "settings": dict(vars(bacpipe.settings))}
 
-    def configure(self, config, settings, save_logs_too=True):
+    def configure(self, config, settings, save_logs_too=True, clips=False):
         """The first lines of bacpipe.play(): merge the choices with bacpipe's defaults.
 
         The choices are also set on bacpipe.config and bacpipe.settings, as bacpipe's README does
         (`bacpipe.settings.device = ...`), because parts of bacpipe read them there.
+
+        clips: one embedding for each file instead of one for each window (clips.py). None opens saved results of
+        either kind.
         """
+        if clips:
+            settings = {**settings, **clip_rules.SETTINGS}
+        self.clips = clips
+        (logger.addFilter if clips else logger.removeFilter)(_not_about_dates)
         for namespace, values in ((bacpipe.config, config), (bacpipe.settings, settings)):
             for key, value in values.items():
                 setattr(namespace, key, value)
@@ -146,7 +162,7 @@ class Engine:
             dim_reduction_model = "None"
         model_name = workflows.confirm_model_name(model_name, **kwargs)
         kwargs = replace_default_kwargs_with_user_kwargs(remove_keys=list(_SPLIT_OUT), **kwargs)
-        workflows.get_paths = make_set_paths_func(audio_dir, testing=testing, **kwargs)   # its `global get_paths`
+        workflows.get_paths = label_embeddings.make_set_paths_func(audio_dir, testing=testing, **kwargs)   # its `global get_paths`
         paths = workflows.get_paths(model_name)
         self._after[model_name] = dict(model_name=model_name, audio_dir=audio_dir, dim_reduction_model=dim_reduction_model,
                            check_if_already_dim_reduced=check_if_already_dim_reduced, testing=testing,
@@ -163,6 +179,8 @@ class Engine:
         loader = Loader(use_folder_structure=use_folder_structure, audio_dir=audio_dir, model_name=model_name, **kwargs)
         self._model, self._loader, self._kwargs, self._embed = model_name, loader, kwargs, None
         self.loaders[model_name] = loader
+        if self.clips is not None:
+            self._clips = self._check_saved(loader) or {}
         spec = MODELS[model_name]
         info = {"model": model_name, "already_computed": bool(loader.combination_already_exists),
                 "file": spec["file"], "input": spec["input"], "wanted": spec["wanted"], "files": []}
@@ -177,6 +195,23 @@ class Engine:
                         continued=bool(loader.continue_incomplete_run), embed_dir=str(loader.embed_dir))
         return info
 
+    def _check_saved(self, loader):
+        """The clips a stopped run did already. Saved windows are never taken for clips, nor clips for windows."""
+        if not (loader.combination_already_exists or loader.continue_incomplete_run):
+            return None
+        saved = clip_rules.read(loader.embed_dir)
+        if (saved is not None) != bool(self.clips):
+            name = Path(loader.audio_dir).stem
+            raise ValueError(f'The results called "{name}" that this browser keeps are of '
+                             f'{"whole recordings" if self.clips else "clips"}. Delete them, or rename your folder, and run again.')
+        return saved
+
+    def _clip(self, file):
+        """A clip's name in clips.csv, its length and the length of the model's window, in seconds."""
+        model = self._embed.model
+        return (file.relative_to(self._loader.audio_dir).as_posix(), float(self._embed.file_length[file.stem]),
+                model.segment_length / model.sr)
+
     def prepare(self, index):
         """Embedder.run_inference_pipeline_sequentially, first half: the audio windows of one recording.
 
@@ -186,6 +221,11 @@ class Engine:
         file = self._files[index]
         try:
             self._frames = self._embed.prepare_audio(file)
+            if self.clips:
+                _, seconds, window = self._clip(file)
+                self._frames = self._frames[:clip_rules.windows(seconds, window)]
+                if not len(self._frames):
+                    raise ValueError("it holds no sound")
         except Exception as e:                      # bacpipe: "Error loading audio, skipping file."
             self._skip(file, f"could not be read: {e}")
             return None
@@ -207,6 +247,11 @@ class Engine:
             return 0
         finally:
             self._frames = None
+        if self.clips:
+            name, seconds, window = self._clip(file)
+            embeddings = clip_rules.average(embeddings, seconds, window)
+            self._clips[name] = clip_rules.describe(seconds, window, self.kwargs["padding"])
+            clip_rules.add(loader.embed_dir, name, self._clips[name])
         loader._write_audio_file_to_metadata(file, embed.model, embeddings, embed.file_length)
         loader.save_embedding_file(file, embeddings)
         if embed.model.bool_classifier:
@@ -247,10 +292,24 @@ class Engine:
                                    f"Continuing but only embeddings will be saved. {str(e)}")
             loader.write_metadata_file()
             loader.update_files()
+            if self.clips:
+                self._finish_clips(loader)
         self._embed = self._session = self._files = None
         return {"model": self._model, "files": len(loader.metadata_dict["files"]["audio_files"]),
                 "embeddings": int(sum(loader.metadata_dict["files"]["nr_embeds_per_file"])),
                 "embed_dir": str(loader.embed_dir)}
+
+    def _finish_clips(self, loader):
+        """clips.csv in the order of the embeddings. After a stop bacpipe works out the length of what was done before
+        from its number of windows, which says nothing of a clip, so the lengths are put right in metadata.yml too."""
+        files = loader.metadata_dict["files"]
+        names = [str(f).replace("\\", "/") for f in files["audio_files"]]
+        lengths = [self._clips[n]["seconds"] if n in self._clips and abs(self._clips[n]["seconds"] - s) > 0.001 else s
+                   for n, s in zip(names, files["file_lengths (s)"])]
+        if lengths != files["file_lengths (s)"]:
+            files["file_lengths (s)"] = lengths
+            loader.write_metadata_file()
+        clip_rules.write(loader.embed_dir, {n: self._clips[n] for n in names if n in self._clips})
 
     def reduce(self, model_name=None):
         """run_pipeline_for_single_model, second half: the dimensionality reduction and the labels for its plot."""
@@ -266,11 +325,18 @@ class Engine:
             try:
                 plot_embeddings(vis_loader, paths=paths, model_name=loader_dim_reduced.model_name,
                                 dim_reduction_model=dim_reduction_model, bool_plot_centroids=False,
-                                label_by="time_of_day", **kwargs)
+                                label_by=self._plot_label(kwargs), **kwargs)
             except AssertionError as e:
                 logger.exception("Plotting of embeddings has failed. Continuing with processing "
                                  f"embeddings, but this will cause evaluation problems later on. {str(e)}")
         return str(loader_dim_reduced.embed_dir)
+
+    @staticmethod
+    def _plot_label(kwargs):
+        """bacpipe colours this plot by the time of day. It stops when that label is not made, and the plot is not drawn
+        here anyway."""
+        keys = kwargs.get("metadata_label_keys") or ["time_of_day"]
+        return "time_of_day" if "time_of_day" in keys else keys[0]
 
     # ------------------------------------------------------------------ evaluation, all models
 

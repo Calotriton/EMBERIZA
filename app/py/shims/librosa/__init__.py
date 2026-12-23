@@ -72,7 +72,9 @@ def stft(y, *, n_fft=2048, hop_length=None, win_length=None, window="hann", cent
     win = np.pad(win, (left, n_fft - win_length - left)).astype(y.dtype if y.dtype.kind == "f" else np.float32)
     if center:
         y = np.pad(y, n_fft // 2, mode=pad_mode)
-    frames = np.lib.stride_tricks.sliding_window_view(y, n_fft)[::hop_length]
+    # Only the frames that are used: a view of one frame per sample is too big for a browser's 32-bit Python.
+    count = 1 + (len(y) - n_fft) // hop_length
+    frames = np.lib.stride_tricks.as_strided(y, (count, n_fft), (hop_length * y.itemsize, y.itemsize), writeable=False)
     dtype = np.complex64 if frames.dtype == np.float32 else np.complex128
     return np.fft.rfft(frames * win, axis=-1).T.astype(dtype)
 

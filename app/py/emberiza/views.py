@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from . import names
+from . import clips, names
 from .engine import _SPLIT_OUT, _without
 
 import bacpipe                                                                    # noqa: E402
@@ -22,6 +22,7 @@ from scipy.signal.windows import tukey                                          
 
 NOT_LABELS = {"start", "end"}
 PROBE_FLOOR = 0.01            # probe scores below this are not sent to the page (the page's threshold starts at 0.5)
+SPEC_COLUMNS = 1250           # the most columns of a spectrogram: ten seconds of sound at bacpipe's step of 256 samples
 
 
 def _finite(value):
@@ -57,6 +58,20 @@ class Views:
             self._json[key] = json.loads(path.read_text())
         return self._json[key]
 
+    def _clips(self, model):
+        """What was done to each clip, when these are results of "Map my clips" (clips.csv). None otherwise."""
+        folder = Path(self.engine.loaders[model].embed_dir)
+        key = ("clips", str(folder))
+        if key not in self._json:
+            self._json[key] = clips.read(folder)
+        return self._json[key]
+
+    def _useless(self, model):
+        """The labels that say nothing of these results: those of time, for clips without a date in their names. bacpipe
+        gives them all the year 2000. Its files keep the labels, because its dashboard asks for them."""
+        rows = self._clips(model)
+        return () if rows is None or clips.any_date(rows, le.get_dt_filename) else clips.DATE_LABELS
+
     # ------------------------------------------------------------------ overview
 
     def summary(self):
@@ -65,7 +80,7 @@ class Views:
         out = {"dataset": Path(kw["audio_dir"]).stem, "dim_reduction_model": kw["dim_reduction_model"],
                "evaluation_task": list(kw.get("evaluation_task") or []), "failed": self.engine.failed, "models": []}
         for model, loader in self.engine.loaders.items():
-            md, paths = loader.metadata_dict, self._paths(model)
+            md, paths, rows = loader.metadata_dict, self._paths(model), self._clips(model)
             probes = {p.stem.replace("probe_results_", ""): self._read_json(p)
                       for p in sorted(paths.probe_path.glob("probe_results_*.json"))}
             clust = paths.clust_path / "clust_results.json"
@@ -75,16 +90,33 @@ class Views:
                 "embeddings": int(sum(md["files"]["nr_embeds_per_file"])),
                 "embedding_size": md.get("embedding_size"), "sample_rate": md.get("sample_rate (Hz)"),
                 "segment_s": md["segment_length (samples)"] / md["sample_rate (Hz)"],
-                "seconds": float(sum(md["files"]["file_lengths (s)"])),
+                "seconds": float(sum(r["seconds"] for r in rows.values()) if rows else sum(md["files"]["file_lengths (s)"])),
                 "has_predictions": (paths.preds_path / "original_classifier_outputs").exists(),
                 "has_probe": (paths.probe_path / "linear_probe.pt").exists() and (paths.probe_path / "label2index.json").exists(),
-                "clustering": self._read_json(clust) if clust.exists() else None,
+                "clustering": self._clustering(self._read_json(clust), self._useless(model)) if clust.exists() else None,
+                "clusters": self._clusters(paths),
                 "probing": {name: {k: v for k, v in result.items() if k != "config"} for name, result in probes.items()},
                 "benchmark": self._read_json(bench) if bench.exists() else None,
+                "clips": clips.count(rows) if rows else None,
             })
+        out["clips"] = any(m["clips"] for m in out["models"])
         out["annotations"] = (Path(kw["audio_dir"]) / kw.get("annotations_filename", "annotations.csv")).exists()
         out["label_column"] = kw.get("label_column", "species")
         return json.dumps(_finite(out), default=float)
+
+    @staticmethod
+    def _clustering(saved, useless):
+        """clust_results.json holds {metric: {"<grouping>-<label>": score}}."""
+        return saved if not useless else {metric: {key: score for key, score in scores.items() if key.rsplit("-", 1)[-1] not in useless}
+                                          for metric, scores in saved.items()}
+
+    @staticmethod
+    def _clusters(paths):
+        """How many clusters k-means made. bacpipe asks for as many as there are annotated labels, so with one label there
+        is one cluster, and scores of 0 and 1 that say nothing."""
+        saved = paths.clust_path / "clust_labels.npy"
+        made = np.load(saved, allow_pickle=True).item().get("kmeans") if saved.exists() else None
+        return None if made is None else len(np.unique(made))
 
     # ------------------------------------------------------------------ the embedding plot
 
@@ -98,15 +130,26 @@ class Views:
             self._paths(model)                                    # sets the paths bacpipe's loaders read
             vis = EmbedAndLabelLoader(dim_reduction_model=self.engine.kwargs["dim_reduction_model"], **k)
             labels, embeds, _ = vis.get_data(model, "audio_file_name")
-            n = len(embeds["x"])
+            n, useless = len(embeds["x"]), {*NOT_LABELS, *self._useless(model)}
             data = {"model": model, "n": n, "x": embeds["x"], "y": embeds["y"], "z": embeds.get("z"),
                     "file": list(embeds["metadata"]["audio_files"]), "start": [float(v) for v in labels["start"]],
                     "end": [float(v) for v in labels["end"]],
                     "annotated": (~np.asarray(vis.bool_noise[model])).tolist(),
                     "labels": {key: [str(v) for v in values] for key, values in labels.items()
-                               if key not in NOT_LABELS and len(values) == n}}
+                               if key not in useless and len(values) == n}}
+            if self._clips(model):
+                self._whole_clips(data, self._clips(model))
             self._points[model] = data
         return json.dumps(self._points[model])
+
+    @staticmethod
+    def _whole_clips(data, rows):
+        """bacpipe gives each point the times of the model's first window. The point of a clip stands for all of it.
+        Clips that were not all made alike can be coloured by their length and by what was done to them."""
+        of = [rows[f.replace("\\", "/")] for f in data["file"]]
+        data["start"], data["end"], data["made"] = [0.0] * len(of), [row["seconds"] for row in of], [row["embedding"] for row in of]
+        more = {"clip_length": [f"{row['seconds']:.1f} s" for row in of], "how_it_was_embedded": data["made"]}
+        data["labels"].update({key: values for key, values in more.items() if len(set(values)) > 1})
 
     def forget(self):
         self._points, self._json = {}, {}
@@ -123,16 +166,32 @@ class Views:
         path = Path(self.engine.kwargs["audio_dir"]) / file
         if not path.exists():
             return {"missing": file}
-        audio, _ = lb.load(path, sr=sr, offset=float(start), duration=float(end) - float(start))
-        if (float(end) - float(start)) * sr < segment_length or len(audio) < segment_length:
-            audio = (tukey(len(audio), alpha=0.01) * audio).astype(np.float32)
-            audio = lb.util.fix_length(audio, size=segment_length, mode=self.engine.kwargs["padding"])
-        spec = lb.amplitude_to_db(np.abs(lb.stft(audio, win_length=1024)), ref=np.max).astype(np.float32)
-        return {"file": file, "start": float(start), "end": float(end), "sr": int(sr),
+        clip = (self._clips(model) or {}).get(file.replace("\\", "/"))
+        if clip:
+            audio = self._load_clip(path, sr)
+            sound = min(len(audio), clip["windows"] * segment_length)
+            audio = lb.util.fix_length(audio[:sound], size=clip["windows"] * segment_length, mode=clip["filled_by"] or "wrap")
+        else:
+            audio, _ = lb.load(path, sr=sr, offset=float(start), duration=float(end) - float(start))
+            sound = len(audio)
+            if (float(end) - float(start)) * sr < segment_length or len(audio) < segment_length:
+                audio = (tukey(len(audio), alpha=0.01) * audio).astype(np.float32)
+                audio = lb.util.fix_length(audio, size=segment_length, mode=self.engine.kwargs["padding"])
+        hop = 256 * math.ceil(len(audio) / (256 * SPEC_COLUMNS))              # 256 is bacpipe's, for all but long clips
+        spec = lb.amplitude_to_db(np.abs(lb.stft(audio, win_length=1024, hop_length=hop)), ref=np.max).astype(np.float32)
+        return {"file": file, "start": float(start), "end": float(end), "sr": int(sr), "clip": clip,
+                "window_s": segment_length / sr, "sound_s": sound / sr, "shown_s": len(audio) / sr,
                 "audio": np.ascontiguousarray(audio, dtype=np.float32), "spec": np.ascontiguousarray(spec).reshape(-1),
                 "rows": int(spec.shape[0]), "cols": int(spec.shape[1]), "f_max": sr / 2,
                 "labels": {k: v[index] for k, v in pts["labels"].items()},
                 "predictions": self._predictions_at(model, file, start)}
+
+    def _load_clip(self, path, sr):
+        """A clip as the model heard it: whole, and at the speed bacpipe was told to play it (load_and_resample)."""
+        if not self.engine.kwargs.get("bool_change_speed"):
+            return lb.load(path, sr=sr)[0]
+        audio, own = lb.load(path, sr=None)
+        return lb.resample(audio, orig_sr=int(own * self.engine.kwargs["new_speed"]), target_sr=sr)
 
     def _predictions_at(self, model, file, start):
         paths, md = self._paths(model), self.engine.loaders[model].metadata_dict
@@ -163,9 +222,15 @@ class Views:
                                     **_without(self._kwargs(), "overwrite", "paths"))
         rows, cols = np.nonzero(array)
         return json.dumps({"species": list(keys), "bin": rows.tolist(), "class": cols.tolist(),
-                           "score": [round(float(v), 5) for v in array[rows, cols]],
-                           "time": list(labels["continuous_timestamp"]), "file": list(labels["audio_file_name"]),
+                           "score": [round(float(v), 5) for v in array[rows, cols]], **self._when_and_where(labels),
                            "threshold": float(self.engine.kwargs["classifier_threshold"]), "bins": int(array.shape[0])})
+
+    @staticmethod
+    def _when_and_where(labels):
+        """The time and the recording of each window. The time is empty when bacpipe was not asked for it, as with clips
+        whose names hold no date."""
+        files = list(labels["audio_file_name"])
+        return {"time": list(labels.get("continuous_timestamp", [""] * len(files))), "file": files}
 
     # ------------------------------------------------------------------ the linear probe as a classifier
 
@@ -188,8 +253,7 @@ class Views:
         species = [name for name, _ in sorted(label2index.items(), key=lambda kv: kv[1])]
         rows, cols = np.nonzero(probs >= PROBE_FLOOR)
         return json.dumps({"species": species, "bin": rows.tolist(), "class": cols.tolist(),
-                           "score": [round(float(v), 5) for v in probs[rows, cols]],
-                           "time": list(labels["continuous_timestamp"]), "file": list(labels["audio_file_name"]),
+                           "score": [round(float(v), 5) for v in probs[rows, cols]], **self._when_and_where(labels),
                            "threshold": PROBE_FLOOR, "default": 0.5, "bins": int(probs.shape[0]), "source": "probe"})
 
     # ------------------------------------------------------------------ benchmark: the classifier against the annotations

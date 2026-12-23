@@ -2,7 +2,7 @@
 the part of ONNX Runtime Web: it is the only thing here that the page does differently.
 
     python tests/tools/run_engine.py <audio folder> <results folder> [--dim umap] [--tasks clustering,probing]
-                                     [--batch 4] [--set key=json ...]
+                                     [--clips] [--batch 4] [--set key=json ...]
 
 Used by the tests, and by hand to compare with tools/bacpipe_reference.py (see tests/tools/compare_results.py).
 """
@@ -34,13 +34,13 @@ real_onnxruntime = _real_onnxruntime()
 
 
 def run(audio_dir, results_dir, models=("perch_v2", "birdnet_v3"), dim="umap", tasks=(), batch=None, settings=None,
-        model_dir=ROOT / "model", log=print):
+        model_dir=ROOT / "model", log=print, clips=False):
     from emberiza.engine import MODELS, Engine
 
     engine = Engine(model_base_path=Path(results_dir).parent / "model_markers")
     config = {"audio_dir": str(Path(audio_dir).resolve()), "models": list(models), "dim_reduction_model": dim,
               "evaluation_task": list(tasks), "overwrite": True}
-    engine.configure(config, {"main_results_dir": str(results_dir), "device": "cpu", **(settings or {})})
+    engine.configure(config, {"main_results_dir": str(results_dir), "device": "cpu", **(settings or {})}, clips=clips)
     for model in engine.kwargs["models"]:
         info = engine.start_model(model)
         if not info["already_computed"]:
@@ -69,11 +69,12 @@ if __name__ == "__main__":
     parser.add_argument("--models", default="perch_v2,birdnet_v3")
     parser.add_argument("--dim", default="umap")
     parser.add_argument("--tasks", default="")
+    parser.add_argument("--clips", action="store_true", help="one embedding for each file, as Map my clips does")
     parser.add_argument("--batch", type=int)
     parser.add_argument("--set", action="append", default=[])
     args = parser.parse_args()
     extra = {k: json.loads(v) for k, v in (item.split("=", 1) for item in args.set)}
     engine = run(args.audio_dir, args.results_dir, args.models.split(","), args.dim,
-                 [t for t in args.tasks.split(",") if t], args.batch, extra)
+                 [t for t in args.tasks.split(",") if t], args.batch, extra, clips=args.clips)
     if engine.failed:
         print("FAILED RECORDINGS:", json.dumps(engine.failed, indent=1))

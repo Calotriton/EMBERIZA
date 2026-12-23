@@ -40,9 +40,14 @@
   <aside class="rail" id="rail" aria-label="Set up a run">
     <div class="steps">
       <section class="step" id="card-recordings">
-        <h2><span class="num">1</span>Recordings</h2>
+        <h2><span class="num">1</span>Recordings <button class="help" type="button" data-read="clips" aria-label="Recordings or clips">?</button></h2>
+        <fieldset class="segmented" id="mode"><legend>What to do with the folder</legend>
+          <label><input type="radio" name="mode" value="recordings" checked><span>Analyse recordings</span></label>
+          <label><input type="radio" name="mode" value="clips"><span>Map my clips</span></label>
+        </fieldset>
+        <p id="mode-hint" class="hint"></p>
         <div id="drop" class="drop">
-          <p class="drop-title">Drop a folder of recordings</p>
+          <p id="drop-title" class="drop-title">Drop a folder of recordings</p>
           <div class="row">
             <button id="pick-folder" type="button" class="button">Choose folder</button>
             <button id="pick-files" type="button" class="button quiet-button">Choose files</button>
@@ -50,8 +55,9 @@
           <input id="folder-input" type="file" webkitdirectory multiple hidden aria-label="Folder of recordings">
           <input id="files-input" type="file" multiple accept=".wav,.WAV,.flac,.ogg,.mp3,.MP3,.aif,.csv" hidden aria-label="Recordings">
         </div>
-        <p id="drop-hint" class="hint">WAV, FLAC, OGG or MP3. The folder is the dataset and its sub-folders are kept. The recordings stay on this computer.</p>
+        <p id="drop-hint" class="hint"></p>
         <dl id="recordings-facts" class="facts" hidden></dl>
+        <p id="mode-note" class="names-note warn" hidden></p>
         <div id="annotations-note" class="names-note" hidden></div>
       </section>
 
@@ -118,6 +124,7 @@
           <input id="results-input" type="file" webkitdirectory multiple hidden aria-label="bacpipe results folder">
         </div>
         <p class="hint">Everything runs on this computer. There is nothing to install and your recordings are not uploaded. New here? <button id="tour-start" type="button" class="link-button">Take the tour</button></p>
+        <p id="hero-clips" class="hint">Your sounds are already cut out? <button type="button" class="link-button">Map my clips</button> gives each clip one point, whatever its length.</p>
         <div id="saved" class="saved" hidden>
           <h2>Saved in this browser</h2>
           <ul id="saved-list" class="saved-list"></ul>
@@ -158,14 +165,15 @@
               <label><input type="radio" name="ex-drag" value="lasso"><span>Select</span></label>
             </fieldset>
           </div>
+          <div id="ex-made" class="made-strip" role="note" aria-label="What was done to the clips" hidden></div>
           <div class="map-body">
             <div id="ex-plot" class="plot"></div>
             <div id="ex-legend" class="legend" role="group" aria-label="Labels on the map. Press some to pick them out" hidden></div>
           </div>
         </section>
-        <section class="card inspector" aria-label="Selected window">
+        <section class="card inspector" aria-labelledby="seg-heading">
           <div class="row spread">
-            <h3>Selected window</h3>
+            <h3 id="seg-heading">Selected window</h3>
             <div class="row tight">
               <button id="seg-previous" type="button" class="icon-button" aria-label="The window before" title="The window before" disabled><svg class="px" viewBox="0 0 4 7" width="8" height="14" aria-hidden="true"><path data-art="previous" d="M3 0h1v1h-1zM2 1h2v1h-2zM1 2h2v1h-2zM0 3h2v1h-2zM1 4h2v1h-2zM2 5h2v1h-2zM3 6h1v1h-1z"/></svg></button>
               <button id="seg-next" type="button" class="icon-button" aria-label="The next window" title="The next window"><svg class="px" viewBox="0 0 4 7" width="8" height="14" aria-hidden="true"><path data-art="next" d="M0 0h1v1h-1zM0 1h2v1h-2zM1 2h2v1h-2zM2 3h2v1h-2zM1 4h2v1h-2zM0 5h2v1h-2zM0 6h1v1h-1z"/></svg></button>
@@ -178,11 +186,12 @@
           </div>
           <div id="seg-empty" class="blank">
             <span class="cursor" aria-hidden="true"></span>
-            <p>Click a point to hear its window and see its spectrogram.</p>
+            <p id="seg-click">Click a point to hear its window and see its spectrogram.</p>
             <p id="seg-how" class="hint"></p>
           </div>
           <div id="seg" hidden>
             <p id="seg-title" class="mono"></p>
+            <div id="seg-made" hidden></div>
             <button id="seg-choose" type="button" class="button primary" hidden>Choose the recordings</button>
             <div id="seg-sound">
               <div class="spec-box"><div id="seg-spec" class="spec"></div><span id="seg-playhead" class="playhead" aria-hidden="true" hidden></span></div>
@@ -222,7 +231,7 @@
             <label>Show <select id="pr-view"><option value="species">species by time</option><option value="activity">activity of one species</option></select></label>
             <button class="help" type="button" data-read="predictions" aria-label="How to read the predictions">?</button>
             <span class="rule" aria-hidden="true"></span>
-            <label class="pr-species-only">Group by <select id="pr-by"><option value="file">recording</option><option value="hour">hour of day</option><option value="day" selected>day</option><option value="week">week</option><option value="month">month</option></select></label>
+            <label class="pr-species-only">Group by <select id="pr-by"><option value="file">recording</option><option value="folder">folder</option><option value="hour">hour of day</option><option value="day" selected>day</option><option value="week">week</option><option value="month">month</option></select></label>
             <label class="pr-species-only">Species shown <input id="pr-top" type="number" min="1" max="200" step="1" value="25" class="short"></label>
             <label class="pr-activity-only" hidden>Species <select id="pr-species"></select></label>
             <label class="pr-activity-only" hidden>Rows <select id="pr-rows"><option value="day">days</option><option value="week">weeks</option><option value="month">months</option></select></label>
@@ -242,7 +251,7 @@
           <section class="card"><h3>Clustering <button class="help" type="button" data-read="clustering" aria-label="How to read the clustering scores">?</button></h3>
             <div class="toolbar"><label>Groups <select id="ev-groups"><option value="kmeans">k-means clusters</option><option value="annotations">your annotations</option></select></label>
               <label>Score <select id="ev-metric"><option value="AMI">adjusted mutual information</option><option value="ARI">adjusted Rand index</option></select></label>
-              <label class="check" id="ev-annotated-wrap" hidden><input type="checkbox" id="ev-annotated"> Only annotated windows</label></div>
+              <label class="check" id="ev-annotated-wrap" hidden><input type="checkbox" id="ev-annotated"> <span id="ev-annotated-text">Only annotated windows</span></label></div>
             <p class="keys"></p><div id="ev-clust-plot" class="plot"></div><div id="ev-clust-note" class="hint note"></div></section>
           <section class="card"><h3>Probing <button class="help" type="button" data-read="probing" aria-label="How to read the probing scores">?</button></h3>
             <div class="toolbar"><label>Probe <select id="ev-probe"><option value="linear">linear</option><option value="knn">kNN</option></select></label></div>
@@ -295,8 +304,8 @@
           <h3>Before a run</h3>
           <ol class="guide">
             <li><strong>Wait for the engine.</strong> The label at the top of the page says what this tab is loading: Python and bacpipe, about 28 MB on the first visit. It says Ready, with a green light, when you can run.</li>
-            <li><strong>Choose your recordings.</strong> Drop a folder anywhere on the page, or press Choose folder. WAV, FLAC, OGG and MP3 files are read. The folder becomes the dataset, and its sub-folders are kept as a label. To add your own labels, put a file <span class="mono">annotations.csv</span> in the top folder, with the columns <span class="mono">audiofilename</span>, <span class="mono">start</span>, <span class="mono">end</span> and <span class="mono">label:species</span>.</li>
-            <li><strong>Pick a model.</strong> Perch 2.0 listens to 5 second windows and BirdNET+ V3.0 to 3 second windows. Each model downloads once, 413 MB or 542 MB, and the browser keeps it. Tick both to compare them.</li>
+            <li><strong>Choose your recordings.</strong> Say first what you have. Analyse recordings is for whole recordings: they are cut into windows, and the model names the species it hears. Map my clips is for sounds that are already cut out: each clip is one point on the map, whatever its length, and no species are predicted. Then drop the folder anywhere on the page, or press Choose folder. WAV, FLAC, OGG and MP3 files are read. The folder becomes the dataset, and its sub-folders are kept as a label. To add your own labels, put a file <span class="mono">annotations.csv</span> in the top folder, with the columns <span class="mono">audiofilename</span>, <span class="mono">start</span>, <span class="mono">end</span> and <span class="mono">label:species</span>.</li>
+            <li><strong>Pick a model.</strong> Perch 2.0 listens to 5 second windows and BirdNET+ V3.0 to 3 second windows. Each model downloads once, 413 MB or 542 MB, and the browser keeps it. Tick both to compare them. With Map my clips, each model says which of your clips it will fill up, because they are shorter than its window, and which it will average, because they are longer.</li>
             <li><strong>Check the run settings.</strong> The map method decides how the embeddings are drawn on a flat map. UMAP is bacpipe's default. PCA gives the same map every time. Tick clustering to group the embeddings with k-means and score the groups against every label. Tick probing to test how well the embeddings tell your annotated labels apart. Tick benchmark to compare the model's own classifier with your annotations. Probing and the benchmark need <span class="mono">annotations.csv</span>.</li>
             <li><strong>Open the advanced settings only if you need them.</strong> They hold every other option of bacpipe, with bacpipe's defaults. The ? next to an option explains it. Save as YAML writes your choices in bacpipe's own format.</li>
             <li><strong>Press Run bacpipe.</strong> The progress panel shows each stage: getting the model, embedding the sound, drawing the map and evaluating. Keep the tab open. Stop keeps what is done, and the next run carries on from there. When the results open, the form folds away to give them the room. Set up a run, above the results, brings it back.</li>
@@ -305,7 +314,7 @@
         <section id="about-results">
           <h3>Reading the results</h3>
           <ol class="guide" start="7" style="--from: 6">
-            <li><strong>Explore the map.</strong> Each point is one window of sound. Colour the points by time of day, date, folder, recording, the species the model's own classifier found, your annotations or the clusters. Click a point to hear it and see its spectrogram, then step to the window before or after it. Press labels in the list to pick them out on the map. Press Select to draw round several points and save them as a table.</li>
+            <li><strong>Explore the map.</strong> Each point is one window of sound, or one clip. With clips, a line above the map says how many were filled up or averaged, and the spectrogram of a clip shows where. Colour the points by time of day, date, folder, recording, the species the model's own classifier found, your annotations or the clusters. Click a point to hear it and see its spectrogram, then step to the window before or after it. Press labels in the list to pick them out on the map. Press Select to draw round several points and save them as a table.</li>
             <li><strong>Compare the models.</strong> With two models, their maps are side by side. The points you select in one map are shown in the other.</li>
             <li><strong>See what the model found.</strong> Predictions shows the species the model's own classifier detected, by recording, hour, day, week or month, or the activity of one species by date and hour of day. With probing done, the trained linear probe can classify every window into your own classes too. Raise the confidence score to keep only the surer detections. A detection is not proof that the species was there.</li>
             <li><strong>Read the evaluation.</strong> The table at the top puts the main scores of the models side by side. Clustering shows how well the k-means clusters, or your annotations, match each label, from 0 for chance to 1 for the same grouping. Probing shows the accuracy for each annotated class. The benchmark compares the model's own classifier with your annotations. The ? of each part explains how to read it.</li>

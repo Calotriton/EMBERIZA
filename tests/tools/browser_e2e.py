@@ -43,7 +43,8 @@ def run_app():
         browser = p.chromium.launch(channel="msedge", headless=not args.headed)
         page = browser.new_context(accept_downloads=True, viewport={"width": 1500, "height": 950}).new_page()
         page.on("console", lambda m: print(f"  [console {m.type}] {m.text[:400]}") if m.type in ("error", "warning") else None)
-        page.on("pageerror", lambda e: print(f"  [page error] {e}"))
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)) or print(f"  [page error] {e}"))
         t0 = time.time()
         page.goto(args.url)
         page.wait_for_selector("#engine.ready, #engine.failed", timeout=600_000)
@@ -144,10 +145,10 @@ def run_app():
               "| saved:", page.inner_text("#saved-list").replace("\n", " ")[:120])
         shot(page, "6-start-anew")
         browser.close()
-    return zipfile.ZipFile(io.BytesIO(data))
+    return zipfile.ZipFile(io.BytesIO(data)), errors
 
 
-z = run_app()
+z, errors = run_app()
 out = Path(args.out)
 if out.exists():
     import shutil
@@ -155,3 +156,5 @@ if out.exists():
 z.extractall(out)
 dataset = Path(args.reference).name
 print(summary(compare(args.reference, out / "bacpipe_results" / dataset)))
+if errors:                                                       # a chart that is not drawn stops nothing else
+    sys.exit(f"ERRORS IN THE PAGE: {errors}")

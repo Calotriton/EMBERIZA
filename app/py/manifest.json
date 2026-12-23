@@ -44,6 +44,7 @@
   "bacpipe/model_pipelines/runner.py",
   "bacpipe/settings.yaml",
   "emberiza/__init__.py",
+  "emberiza/clips.py",
   "emberiza/engine.py",
   "emberiza/names.py",
   "emberiza/replay.py",

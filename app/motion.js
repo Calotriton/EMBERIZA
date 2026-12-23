@@ -415,6 +415,7 @@ export class RunPicture {
 // The points of a new map start as a line of sound, in the order of the recordings, and fly to their places.
 // Plotly's own points are hidden meanwhile and fade in at the end.
 export function flyIn(plot, done) {
+  plot.querySelector('canvas.fly')?.remove();
   const full = plot._fullLayout, gl = plot.querySelector('.gl-container');
   if (still() || !full?.xaxis?.l2p || !full._size || !gl || !Array.isArray(plot.data)) { done?.(); return; }
   const xs = [], ys = [], colours = [], strengths = [], order = [];
@@ -444,7 +445,7 @@ export function flyIn(plot, done) {
   gl.style.opacity = '0';
   const start = performance.now(), length = 1100;
   const tick = (now) => {
-    if (!canvas.isConnected) { gl.style.opacity = ''; return; }        // the plot was drawn again meanwhile
+    if (!canvas.isConnected) { if (!plot.querySelector('canvas.fly')) gl.style.opacity = ''; return; }        // the plot was drawn again meanwhile
     const e = now - start;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     for (let i = 0; i < n; i++) {

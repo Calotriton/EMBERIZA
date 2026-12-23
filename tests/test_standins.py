@@ -107,3 +107,20 @@ def test_spectrogram_of_a_tone_peaks_at_the_tone():
     S = librosa.amplitude_to_db(np.abs(librosa.stft(y, win_length=1024)), ref=np.max)
     assert S.shape == (1025, 1 + sr // 256) and S.max() == 0 and S.min() >= -80
     assert abs(np.argmax(S[:, 60]) * sr / 2048 - 4000) < 20
+
+
+def test_spectrogram_of_a_long_clip_fits_in_a_browser(monkeypatch):
+    """Python has 32-bit addresses there, and numpy refuses an array or a view that would need more."""
+    y = np.random.default_rng(0).normal(size=32000 * 10).astype(np.float32)
+    frames = np.stack([np.pad(y, 1024)[i:i + 2048] for i in range(0, len(y) + 1, 512)])
+    window = np.pad(0.5 - 0.5 * np.cos(2 * np.pi * np.arange(1024) / 1024), 512).astype(np.float32)
+    for name in ("as_strided", "sliding_window_view"):
+        real = getattr(np.lib.stride_tricks, name)
+
+        def in_32_bits(*args, real=real, **kwargs):
+            view = real(*args, **kwargs)
+            assert view.nbytes < 2 ** 31, "array is too big"
+            return view
+        monkeypatch.setattr(np.lib.stride_tricks, name, in_32_bits)
+    S = librosa.stft(y, win_length=1024, hop_length=512)
+    assert S.shape == (1025, 626) and np.allclose(S.T, np.fft.rfft(frames * window), atol=1e-3)

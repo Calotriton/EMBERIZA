@@ -27,8 +27,8 @@ export const SETTINGS_GROUPS = [
       help: "The processor gives bacpipe's numbers to about five decimals and works everywhere. The graphics card (WebGPU) is faster where it works, and falls back on the processor where it does not. Its numbers can differ a little more. This stands for bacpipe's device setting." },
     { key: 'global_batch_size', label: 'Batch size', type: 'int', min: 1, max: 64,
       help: 'How many windows go through the model at once: 100,000 times this, divided by the samples in a window. Lower it if the tab runs out of memory.' },
-    { key: 'padding', label: 'Fill a short last window by', type: 'select', options: ['wrap', 'constant', 'edge', 'reflect', 'symmetric', 'linear_ramp', 'maximum', 'mean', 'median', 'minimum'],
-      help: 'A recording rarely ends on a whole window. "wrap" repeats the recording from its start, "constant" adds silence. The names are numpy.pad\'s.' },
+    { key: 'padding', label: 'Fill a short window by', type: 'select', options: ['wrap', 'constant', 'edge', 'reflect', 'symmetric', 'linear_ramp', 'maximum', 'mean', 'median', 'minimum'],
+      help: 'A recording rarely ends on a whole window, and a clip can be shorter than one. "wrap" repeats the sound from its start, "constant" adds silence. The names are numpy.pad\'s.' },
     { key: 'audio_suffixes', label: 'File endings read', type: 'list', help: 'Files with these endings count as recordings. Separate them with spaces.' },
     { key: 'check_if_already_processed', label: 'Use saved embeddings', type: 'bool',
       help: 'Recordings that were embedded before with the same model and dataset name are not embedded again, and a stopped run carries on. Switch off to embed everything again.' },
@@ -111,6 +111,14 @@ export const SETTINGS_GROUPS = [
     { key: 'testing', label: 'Test mode', type: 'bool', off: "bacpipe's own test mode: it uses fixed test files and deletes the results.", help: 'Used by bacpipe\'s tests.' },
   ] },
 ];
+
+// "Map my clips" makes one embedding for each clip, and the models' classifiers score windows (ADR 0015). The page shows
+// these options as switched off then. The engine sees to it that they are (SETTINGS in emberiza/clips.py)
+const CLASSIFIER = { why: 'not used for clips', off: 'No species are predicted in "Map my clips". A clip gets one embedding, whatever its length, and the classifier works on windows. Use "Analyse recordings" for predictions.' };
+export const NOT_FOR_CLIPS = {
+  run_pretrained_classifier: { ...CLASSIFIER, force: false }, classifier_threshold: CLASSIFIER, max_labels_per_timestamp: CLASSIFIER, save_raven_tables: { ...CLASSIFIER, force: false }, nr_predictions_to_display: CLASSIFIER,
+  only_embed_annotations: { why: 'not used for clips', force: false, off: '"Map my clips" embeds every clip whole. Your annotations are still used as labels.' },
+};
 
 // config.yaml keys that are not form fields, and where they are in the page
 export const CONFIG_ELSEWHERE = { audio_dir: 'step 1, Recordings', models: 'step 2, Models', dashboard: 'the page is the dashboard', already_computed: 'Saved in this browser, Open' };

@@ -146,6 +146,12 @@ label.check { display: inline-flex; align-items: center; gap: 8px; cursor: point
 .segmented span:hover { color: var(--text); }
 .segmented input:checked + span { background: var(--accent-soft); color: var(--accent-strong); }
 .segmented input:focus-visible + span { outline: 2px solid var(--accent); }
+.segmented:disabled { opacity: .6; }
+.segmented:disabled span { cursor: not-allowed; }
+/* The first choice of the form: whole recordings, or clips */
+#mode { display: grid; grid-template-columns: 1fr 1fr; }
+#mode span { min-height: 32px; padding: 0 6px; }
+#mode input:checked + span { box-shadow: inset 0 0 0 1px var(--accent); }
 
 .drop { display: grid; gap: 10px; padding: 14px; border: 1px dashed var(--edge); }
 .drop-title { font-weight: 600; }
@@ -160,11 +166,21 @@ label.check { display: inline-flex; align-items: center; gap: 8px; cursor: point
 .choices { display: grid; gap: 8px; }
 .choices:empty { min-height: 144px; }                  /* the models and options come with the engine: their room is kept */
 #config-form:empty { min-height: 176px; }
-.choice { display: grid; grid-template-columns: 16px 1fr auto; gap: 2px 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); cursor: pointer; }
+.choice { border: 1px solid var(--line); }
+.choice > label { display: grid; grid-template-columns: 16px 1fr auto; gap: 2px 12px; align-items: center; padding: 10px 12px; cursor: pointer; }
 .choice:hover { border-color: var(--edge); }
 .choice:has(input:checked) { border-color: var(--line-strong); background: var(--raised); }
 .choice .size { font: var(--fs-1) var(--mono); color: var(--muted); }
 .choice .specs { grid-column: 2 / -1; display: grid; grid-template-columns: repeat(2, auto); justify-content: start; gap: 0 18px; color: var(--muted); font-size: var(--fs-1); }
+
+/* What a model does to the clips: each line has a picture of a clip in the model's windows, with the sound solid and what is
+   filled up hatched */
+.clips-note { display: grid; gap: 8px; margin: 0 12px; padding: 10px 0 12px; border-top: 1px solid var(--line); font-size: var(--fs-2); }
+.made { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; align-items: start; font-size: var(--fs-2); }
+.made strong { color: var(--accent-strong); }
+.windows { display: flex; gap: 2px; height: 12px; margin-top: 4px; font: var(--fs-1)/10px var(--mono); color: var(--muted); }
+.windows i { flex: 1; border: 1px solid var(--edge); background: linear-gradient(90deg, var(--accent) var(--held), transparent 0), repeating-linear-gradient(135deg, var(--edge) 0 1px, transparent 1px 4px); }
+.made-strip { display: flex; flex-wrap: wrap; gap: 6px 32px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--accent-soft); }
 
 .form { display: grid; gap: 14px; }
 .field { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; }

@@ -9,11 +9,15 @@ Two kinds of stand-in:
 
 A real library always wins: the stand-ins are found only when the import would otherwise fail.
 """
+import contextlib
+import datetime
+import functools
 import importlib.abc
 import importlib.machinery
+import re
 import sys
 import types
-from pathlib import Path
+from pathlib import Path, PurePath
 
 DRAWING_ONLY = {"panel", "plotly", "matplotlib", "seaborn", "sounddevice", "kaleido"}
 
@@ -106,3 +110,50 @@ def install():
     # also in the tests, where the real onnxruntime is installed to play the part of ONNX Runtime Web.
     from . import replay
     sys.modules["onnxruntime"] = replay
+
+
+def sort_paths_as_names(models):
+    """Makes bacpipe list the saved files of a dataset in the order of its recordings' names.
+
+    bacpipe pairs labels with embeddings by position. It sorts the labels by the name of the recording, as text, and
+    the saved files as paths that end in the model's name. The two orders differ when one name begins like another:
+    "song.wav" comes before "song_2.wav", but "song_2_perch_v2.npy" before "song_perch_v2.npy". As text the folder
+    "bird-2" comes before "bird", as a path it comes after. The labels then land on the wrong points (ADR 0015).
+    Sorting uses "<" and nothing else, so with this comparison both lists have one order, and bacpipe's files stay
+    as they are. Names that do not begin alike are sorted as before.
+
+    A saved file does not say what its recording ended in, so ".wav" is put there. It counts for names with a dot in
+    them: "song_3.5.wav" comes before "song_3.wav", as a digit comes before the letters of any ending.
+    """
+    saved_as = re.compile(rf"_(?:{'|'.join(map(re.escape, models))})\.(?:npy|json)$")
+
+    @functools.lru_cache(maxsize=1 << 17)
+    def name(path):
+        return saved_as.sub(".wav", path)
+
+    PurePath.__lt__ = lambda a, b: name(str(a)) < name(str(b)) if isinstance(b, PurePath) else NotImplemented
+
+
+def read_dates_of_clips(label_embeddings):
+    """Makes bacpipe find the date in the name of a clip that BirdNET or a program like it cut out.
+
+    bacpipe takes the date from the last digits of a name. In "0.81_1_A_20240601_193002_1800.0s_1803.0s" those are the
+    seconds where the clip starts and ends, and it finds the year 1930. When they make no date it stops with an error,
+    because it writes its date for such names in one format and reads it in another (ADR 0015). So a date and an hour that
+    stand together, as recorders write them, come first here. bacpipe reads all the other names as before, and one it
+    stops at gets the date it gives to names without any: the 10th of October 2000.
+    """
+    read = label_embeddings.get_dt_filename
+    together = re.compile(r"(?<!\d)((?:19|20)\d{6})[_T-]?(\d{6})(?!\d)")
+
+    @functools.wraps(read)
+    def get_dt_filename(file):
+        for day, hour in reversed(together.findall(file)):
+            with contextlib.suppress(ValueError):
+                return datetime.datetime.strptime(day + hour, "%Y%m%d%H%M%S")
+        try:
+            return read(file)
+        except ValueError:
+            return datetime.datetime(2000, 10, 10)
+
+    label_embeddings.get_dt_filename = get_dt_filename
